@@ -196,7 +196,7 @@ Each change of an API token from active to revoked writes one CloudEvent to the 
 - The `reason` is one of: `user` (the owner revoked the token), `admin` (an admin revoked it), `user_disabled` (an admin disabled the user), `login_method_removed` (a passkey was removed or the MFA was reset), or `identity_link_removed` (an upstream link was removed).
 - The actor of the event is the principal of the request, as in the audit entry of the same call. The subcommand `reset-mfa` has no principal, so the actor is `identity`, type `service`.
 - A revoke that changes no row (the token was revoked already, or it expired) writes no event. The bulk revoke of a disable, a passkey removal, an MFA reset, and a link removal changes only tokens that are active at that time.
-- If the event cannot be written, the revoke rolls back and the response is 503.
+- If the event cannot be written, the revoke rolls back and the response is 503. This includes a use case that has no event writer, which is a wiring error. A revoke never passes with no event.
 - The effect on the cache of a service: with the listener, a revoked token stops working in about one poll interval (default 1 s). Without the listener, it works until the cache time ends (60 seconds or less).
 
 ### The internal token

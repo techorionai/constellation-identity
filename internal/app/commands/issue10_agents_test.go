@@ -38,7 +38,7 @@ func newAgentEnv(t *testing.T) *agentEnv {
 	f := newFixture(t)
 	e := &agentEnv{agents: mock.NewAgents(), aroles: mock.NewAgentRoles(), log: &bytes.Buffer{}}
 	e.aroles.Perms[roleMailAgent] = []string{"mail:message:read"}
-	e.admin = commands.NewAdmin(commands.AdminDeps{
+	e.admin = commands.NewAdmin(commands.AdminDeps{TokenEvents: &mock.TokenEvents{},
 		Clients: f.clients, Agents: e.agents, AgentRoles: e.aroles, Manifests: &roleManifests{}, Tx: mock.Tx{}, Audit: &mock.Events{},
 		Log: slog.New(slog.NewTextHandler(e.log, &slog.HandlerOptions{Level: slog.LevelDebug})),
 		Now: func() time.Time { return now },

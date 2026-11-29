@@ -61,7 +61,7 @@ func newMFAEnv(t *testing.T) *mfaEnv {
 
 func (m *mfaEnv) build(t *testing.T) {
 	t.Helper()
-	cmd, err := commands.NewMFA(commands.MFADeps{
+	cmd, err := commands.NewMFA(commands.MFADeps{TokenEvents: &mock.TokenEvents{},
 		Users: m.users, UserRoles: m.roles, Sessions: m.sessions, MFA: m.mfa, TOTP: m.totp, Sealer: mock.Sealer{},
 		Pending: m.pending, Setups: m.setups, Failures: m.failures, Limiter: m.limiter, Events: m.events, Audit: m.auditWriter(), Tx: mock.Tx{},
 		Policy: policy, RequireMFAForAdmins: m.require, Issuer: "Constellation", MaxFailures: 10, FailureWindow: 15 * time.Minute,

@@ -56,6 +56,22 @@ func (f *fixture) revokeEventsOf(r *testserver.EventsReader, ids ...string) []te
 	return out
 }
 
+// withBrokenOutbox renames the event outbox table for the call of fn and
+// renames it back. A write to the outbox fails while fn runs.
+func (f *fixture) withBrokenOutbox(fn func()) {
+	f.t.Helper()
+	pool := f.a.Pool(f.t)
+	if _, err := pool.Exec(ctx, `ALTER TABLE platform_outbox RENAME TO platform_outbox_gone`); err != nil {
+		f.t.Fatal(err)
+	}
+	defer func() {
+		if _, err := pool.Exec(ctx, `ALTER TABLE platform_outbox_gone RENAME TO platform_outbox`); err != nil {
+			f.t.Fatal(err)
+		}
+	}()
+	fn()
+}
+
 func checkRevoked(t *testing.T, ev testserver.StreamEvent, tokenID, userID, reason, actor, actorType string) {
 	t.Helper()
 	if ev.Source != "/identity" || ev.Type != revokedType || ev.Subject != "api-tokens/"+tokenID {
@@ -225,6 +241,15 @@ func TestIssue33Integration(t *testing.T) {
 		a1 := f.seedToken(id, "hwk 1", []string{"hwk"}, f.clock.Now().Add(time.Hour))
 		a2 := f.seedToken(id, "hwk 2", []string{"hwk"}, f.clock.Now().Add(time.Hour))
 		expired := f.seedToken(id, "hwk expired", []string{"hwk"}, f.clock.Now().Add(-time.Minute))
+		// R4: with a broken outbox, the subcommand fails and revokes no token.
+		f.withBrokenOutbox(func() {
+			if err := services.ResetMFA(ctx, f.a.Config, "i33-cli@example.com", discardLog()); err == nil {
+				t.Fatal("reset-mfa with a broken outbox gave no error")
+			}
+		})
+		if n := f.countWhere(`SELECT count(*) FROM api_tokens WHERE user_id = $1 AND revoked_at IS NOT NULL`, id); n != 0 {
+			t.Fatalf("revoked tokens after a failed reset = %d, want 0", n)
+		}
 		// No audit or event row of this user exists before the subcommand.
 		if err := services.ResetMFA(ctx, f.a.Config, "i33-cli@example.com", discardLog()); err != nil {
 			t.Fatal(err)
@@ -287,6 +312,77 @@ func TestIssue33Integration(t *testing.T) {
 			t.Fatal("the token is revoked, but the event is not written")
 		}
 		_ = id
+	})
+
+	// R5: the revoke of a token that expired and is not revoked gives no event, as
+	// the bulk paths. The API does not give an error.
+	t.Run("expired_token_revoke_gives_no_event", func(t *testing.T) {
+		id, _ := f.apiUser(admin, "i33-expired", demoRole)
+		expiredID := f.seedToken(id, "expired single", []string{"pwd"}, f.clock.Now().Add(-time.Minute))
+		if resp, b := f.a.Do(t, http.MethodDelete, "/v1/api-tokens/"+expiredID, admin, ""); resp.StatusCode != http.StatusNoContent {
+			t.Fatalf("admin revoke of an expired token: %d %s", resp.StatusCode, b)
+		}
+		if got := f.revokeEventsOf(events, expiredID); len(got) != 0 {
+			t.Fatalf("events = %+v, want none for an expired token", got)
+		}
+	})
+
+	// R4: a failure of the event outbox rolls back each bulk revoke path. The
+	// token stays active, and the other change of the transaction does not stay.
+	t.Run("rollback_disable_user", func(t *testing.T) {
+		id, access := f.apiUser(admin, "i33-rb-disable", demoRole)
+		tid, _ := f.mustCreate(access, "t", "demo:ticket:read")
+		f.withBrokenOutbox(func() {
+			resp, _ := f.api(admin, http.MethodPatch, "/v1/users/"+id, map[string]any{"disabled": true})
+			if resp.StatusCode < 500 {
+				t.Fatalf("disable with a broken outbox: %d, want a server error", resp.StatusCode)
+			}
+		})
+		if f.countWhere(`SELECT count(*) FROM api_tokens WHERE id = $1 AND revoked_at IS NULL`, tid) != 1 {
+			t.Fatal("the token is revoked, but the event is not written")
+		}
+		if f.countWhere(`SELECT count(*) FROM users WHERE id = $1 AND status = 'active'`, id) != 1 {
+			t.Fatal("the user is disabled, but the transaction failed")
+		}
+	})
+	t.Run("rollback_passkey_removal", func(t *testing.T) {
+		u := f.newPasskeyUser("i33-rb-passkey@example.com", swa.ES256, demoRole)
+		hwk := f.passkeyToken(u, passkeyScope+" identity:api_token:manage_own")
+		hwkID, _ := f.mustCreate(hwk, "hwk token", "demo:ticket:read")
+		before := len(f.passkeyIDs(u.id))
+		f.withBrokenOutbox(func() {
+			resp, _ := u.web.PostForm(t, "/account/passkeys/"+f.passkeyIDs(u.id)[0]+"/remove", nil)
+			if resp.StatusCode < 500 {
+				t.Fatalf("passkey removal with a broken outbox: %d, want a server error", resp.StatusCode)
+			}
+		})
+		if f.countWhere(`SELECT count(*) FROM api_tokens WHERE id = $1 AND revoked_at IS NULL`, hwkID) != 1 {
+			t.Fatal("the token is revoked, but the event is not written")
+		}
+		if got := len(f.passkeyIDs(u.id)); got != before {
+			t.Fatalf("passkeys = %d, want %d: the removal must roll back", got, before)
+		}
+	})
+	t.Run("rollback_identity_link_removal", func(t *testing.T) {
+		const email = "i33-rb-link@example.com"
+		id, web := f.userWithPassword(email, demoRole)
+		login := google("g-i33-rb", email)
+		r.link(web, "google", login)
+		fedTok := r.fedTokens(f.a.NewWeb(), "google", login, linkScope+" offline_access")
+		fedID, _ := f.mustCreate(fedTok.AccessToken, "fed token", "demo:ticket:read")
+		fresh, _ := f.login(email, userPassword, "admin-ui", adminRedirect, linkScope)
+		f.withBrokenOutbox(func() {
+			resp, _ := f.api(fresh.AccessToken, http.MethodDelete, "/v1/me/identity-links/google", nil)
+			if resp.StatusCode < 500 {
+				t.Fatalf("link removal with a broken outbox: %d, want a server error", resp.StatusCode)
+			}
+		})
+		if f.countWhere(`SELECT count(*) FROM api_tokens WHERE id = $1 AND revoked_at IS NULL`, fedID) != 1 {
+			t.Fatal("the token is revoked, but the event is not written")
+		}
+		if f.countWhere(`SELECT count(*) FROM identity_links WHERE user_id = $1 AND provider = 'google'`, id) != 1 {
+			t.Fatal("the link is removed, but the transaction failed")
+		}
 	})
 
 	// I7: the registration with the events service. The catalog has the type.
@@ -352,6 +448,15 @@ func TestIssue33Integration(t *testing.T) {
 		a2 := f.seedToken(id, "hwk 2", []string{"hwk", "pwd"}, f.clock.Now().Add(time.Hour))
 		other := f.seedToken(id, "pwd", []string{"pwd"}, f.clock.Now().Add(time.Hour))
 		expired := f.seedToken(id, "hwk expired", []string{"hwk"}, f.clock.Now().Add(-time.Minute))
+		// R4: with a broken outbox, the reset fails and revokes no token.
+		f.withBrokenOutbox(func() {
+			if resp, _ := f.api(mfaTok, http.MethodDelete, "/v1/users/"+id+"/mfa", nil); resp.StatusCode < 500 {
+				t.Fatalf("reset with a broken outbox: %d, want a server error", resp.StatusCode)
+			}
+		})
+		if n := f.countWhere(`SELECT count(*) FROM api_tokens WHERE user_id = $1 AND revoked_at IS NOT NULL`, id); n != 0 {
+			t.Fatalf("revoked tokens after a failed reset = %d, want 0", n)
+		}
 		if resp, m := f.api(mfaTok, http.MethodDelete, "/v1/users/"+id+"/mfa", nil); resp.StatusCode != http.StatusNoContent {
 			t.Fatalf("reset: %d %v", resp.StatusCode, m)
 		}

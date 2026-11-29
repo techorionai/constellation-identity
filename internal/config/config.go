@@ -381,7 +381,6 @@ func (c Config) validateUsers() []error {
 	if err := c.Retention.EventStream.Validate(); err != nil {
 		bad("RETENTION__EVENT_STREAM__*", err.Error())
 	}
-	errs = append(errs, c.validateEvents()...)
 	if c.APIToken.MaxTTLDays < maxAPITokenTTLDaysMin || c.APIToken.MaxTTLDays > MaxAPITokenTTLDays {
 		bad("API_TOKEN__MAX_TTL_DAYS", fmt.Sprintf("must be from %d to %d", maxAPITokenTTLDaysMin, MaxAPITokenTTLDays))
 	}
@@ -499,9 +498,11 @@ func ValidateIssuer(s string) error {
 	}
 }
 
-// validateEvents checks the settings of the events client. The URL must be an
-// https URL, or an http URL with IDENTITY_EVENTS__ALLOW_INSECURE_HTTP.
-func (c Config) validateEvents() []error {
+// ValidateEvents checks the settings of the events client. The URL must be an
+// https URL, or an http URL with IDENTITY_EVENTS__ALLOW_INSECURE_HTTP. Only the
+// command that runs the service needs these settings, so Load does not call
+// this method. The break-glass subcommands do not use the events service.
+func (c Config) ValidateEvents() error {
 	var errs []error
 	u, err := url.Parse(c.Events.URL)
 	switch {
@@ -515,5 +516,5 @@ func (c Config) validateEvents() []error {
 	if c.Events.Timeout <= 0 {
 		errs = append(errs, fmt.Errorf("%sEVENTS__TIMEOUT must be more than 0", Prefix))
 	}
-	return errs
+	return errors.Join(errs...)
 }

@@ -741,25 +741,15 @@ func validationErr(fields []domain.FieldError) error {
 	return apperrors.NewValidationError(fields)
 }
 
+// newClientID makes the ID of a new client: cl_ and 16 hex characters. The
+// admin API takes no ID from the caller, so a client never gets the reserved
+// ID of the identity service.
 func newClientID() (string, error) {
 	b := make([]byte, 8)
 	if _, err := rand.Read(b); err != nil {
 		return "", fmt.Errorf("random bytes: %w", err)
 	}
 	return "cl_" + hex.EncodeToString(b), nil
-}
-
-// newClientID makes the ID of a new client. The ID of the identity service is
-// reserved, so a client never gets it.
-func (a *Admin) newClientID() (string, error) {
-	id, err := newClientID()
-	if err != nil {
-		return "", err
-	}
-	if domain.IsReservedClientID(id) {
-		return "", apperrors.NewUnprocessable("client_id_reserved", "the client ID is reserved")
-	}
-	return id, nil
 }
 
 // CreateClient makes a client with the source api.
@@ -803,7 +793,7 @@ func (a *Admin) CreateClient(ctx context.Context, actor string, in CreateClientI
 			return ClientView{}, err
 		}
 	}
-	id, err := a.newClientID()
+	id, err := newClientID()
 	if err != nil {
 		return ClientView{}, err
 	}

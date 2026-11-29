@@ -49,7 +49,7 @@ func apiTokenServer(t *testing.T) http.Handler {
 	roles.Perms[domain.UserRole] = []string{"identity:api_token:manage_own"}
 	roles.Perms[domain.RoleRef{App: "helpdesk", Role: "agent"}] = []string{"helpdesk:ticket:read"}
 	roles.Rows[testUser] = []domain.RoleRef{{App: "helpdesk", Role: "agent"}}
-	cmd := commands.NewAPITokens(commands.APITokensDeps{
+	cmd := commands.NewAPITokens(commands.APITokensDeps{TokenEvents: &mock.TokenEvents{},
 		Tokens: mock.NewAPITokens(users), Users: users, UserRoles: roles, Tx: mock.Tx{}, Audit: &mock.Events{}, Now: time.Now,
 		Settings: commands.APITokenSettings{DefaultTTLDays: 90, MaxTTLDays: 365, MaxPerUser: 5},
 	})

@@ -123,7 +123,8 @@ func (r *APITokens) GetByHash(ctx context.Context, hash string) (domain.APIToken
 }
 
 // Revoke sets revoked_at of a token. A token that is revoked already is found
-// and does not change. The result has the token only if this call changed it.
+// and does not change. The result has the token only if this call changed an
+// active token. A token that expired is not active, so it gives no event.
 func (r *APITokens) Revoke(ctx context.Context, id, owner string, now time.Time) (bool, *domain.RevokedAPIToken, error) {
 	query := `WITH t AS (SELECT id FROM api_tokens WHERE id = $1`
 	args := []any{id, now}
@@ -132,8 +133,8 @@ func (r *APITokens) Revoke(ctx context.Context, id, owner string, now time.Time)
 		args = append(args, owner)
 	}
 	query += `), u AS (UPDATE api_tokens SET revoked_at = $2 WHERE id IN (SELECT id FROM t) AND revoked_at IS NULL
-		RETURNING id::text, user_id::text)
-		SELECT (SELECT count(*) FROM t), (SELECT id FROM u), (SELECT user_id FROM u)`
+		RETURNING id::text, user_id::text, expires_at > $2 AS active)
+		SELECT (SELECT count(*) FROM t), (SELECT id FROM u WHERE active), (SELECT user_id FROM u WHERE active)`
 	var (
 		n        int
 		tid, uid *string

@@ -148,7 +148,7 @@ func TestR2_ProblemUnavailableWithRetryAfter(t *testing.T) {
 		t.Fatal(err)
 	}
 	users := mock.NewUsers()
-	tokens := commands.NewAPITokens(commands.APITokensDeps{
+	tokens := commands.NewAPITokens(commands.APITokensDeps{TokenEvents: &mock.TokenEvents{},
 		Tokens: mock.NewAPITokens(users), Users: users, UserRoles: mock.NewUserRoles(users), Tx: mock.Tx{}, Audit: &mock.Events{}, Now: time.Now,
 		Settings:   commands.APITokenSettings{DefaultTTLDays: 90, MaxTTLDays: 365, MaxPerUser: 5},
 		RateLimits: limits,

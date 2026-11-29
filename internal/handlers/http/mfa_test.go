@@ -107,7 +107,7 @@ func newMFARig(t *testing.T) *mfaRig {
 	roles.Perms[domain.AdminRole] = []string{domain.AdminPermission}
 	roles.Rows[mfaAdmin] = []domain.RoleRef{domain.AdminRole}
 	r := &mfaRig{mfa: mock.NewMFA(), events: &mock.Events{}, sess: mock.NewSessions()}
-	cmd, err := commands.NewMFA(commands.MFADeps{
+	cmd, err := commands.NewMFA(commands.MFADeps{TokenEvents: &mock.TokenEvents{},
 		Users: users, UserRoles: roles, Sessions: r.sess, MFA: r.mfa, Sealer: mock.Sealer{}, Pending: mock.NewPending(),
 		Setups: mock.NewSetups(), Failures: mock.NewFailures(), Limiter: mock.NewLimiter(), Events: r.events, Audit: r.events, Tx: mock.Tx{},
 		RequireMFAForAdmins: true, Issuer: "Constellation", MaxFailures: 10, FailureWindow: time.Minute,

@@ -70,6 +70,10 @@ func serve(stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "config error: %v\n", err)
 		return 1
 	}
+	if err := cfg.ValidateEvents(); err != nil {
+		_, _ = fmt.Fprintf(stderr, "config error: %v\n", err)
+		return 1
+	}
 	tel, err := telemetry.Setup(ctx, telemetry.Options{ServiceName: "identity", ServiceVersion: version, LogLevel: cfg.LogLevel})
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "telemetry error: %v\n", err)

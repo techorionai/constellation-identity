@@ -230,6 +230,10 @@ func Start(ctx context.Context, cfg config.Config, opts ...Option) (_ *App, err 
 		}
 	}()
 
+	// The events settings stop the start before any connection.
+	if err := cfg.ValidateEvents(); err != nil {
+		return nil, err
+	}
 	// The clients file errors stop the start before any connection. So do the
 	// scope table check and the check of the own manifest.
 	clientConfigs, err := config.LoadClientsFile(cfg.ClientsFile)

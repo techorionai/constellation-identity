@@ -52,16 +52,38 @@ func TestIssue33_U5_EventsConfig(t *testing.T) {
 			if tt.unset != "" {
 				t.Setenv(tt.unset, "")
 			}
-			if _, err := config.Load(); err == nil || !strings.Contains(err.Error(), tt.want) {
+			cfg, err := config.Load()
+			if err == nil {
+				// The events settings are not part of Load. The command serve checks them.
+				err = cfg.ValidateEvents()
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("error = %v, want it to name %s", err, tt.want)
 			}
 		})
 	}
+	// R7: a break-glass subcommand does not use the events service. Load passes
+	// with no events settings.
+	t.Run("Load does not need the events URL", func(t *testing.T) {
+		baseEnv(t)
+		t.Setenv("IDENTITY_EVENTS__URL", "")
+		cfg, err := config.Load()
+		if err != nil {
+			t.Fatalf("Load = %v", err)
+		}
+		if err := cfg.ValidateEvents(); err == nil || !strings.Contains(err.Error(), "IDENTITY_EVENTS__URL") {
+			t.Fatalf("ValidateEvents = %v", err)
+		}
+	})
 	t.Run("http with the flag", func(t *testing.T) {
 		baseEnv(t)
 		t.Setenv("IDENTITY_EVENTS__URL", "http://events:8080")
 		t.Setenv("IDENTITY_EVENTS__ALLOW_INSECURE_HTTP", "true")
-		if _, err := config.Load(); err != nil {
+		cfg, err := config.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := cfg.ValidateEvents(); err != nil {
 			t.Fatal(err)
 		}
 	})

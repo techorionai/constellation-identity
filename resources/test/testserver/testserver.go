@@ -99,6 +99,9 @@ type settings struct {
 	events *EventsService
 	// eventsStatus makes the test events service answer with this status.
 	eventsStatus int
+	// eventsURL is the URL of a real events service. The server then starts no
+	// test events service.
+	eventsURL string
 }
 
 // IdpSettings turn on the upstream login with a test provider.
@@ -128,6 +131,14 @@ type Option func(*settings)
 // WithEventsStatus makes the test events service answer each request with the
 // status, for example 503 or 422.
 func WithEventsStatus(status int) Option { return func(s *settings) { s.eventsStatus = status } }
+
+// WithEventsURL makes the server register its event types with the events
+// service at the URL, for example a container of the events image. The server
+// then starts no test events service, and Server.Events is nil.
+func WithEventsURL(u string) Option { return func(s *settings) { s.eventsURL = u } }
+
+// FreePort returns a TCP port on 127.0.0.1 that is free now.
+func FreePort() (int, error) { return freePort() }
 
 // WithDB uses an existing database, for example for a restart.
 func WithDB(db DB) Option { return func(s *settings) { s.db = &db } }
@@ -415,9 +426,13 @@ func (e *Env) buildConfig(t testing.TB, opts []Option) (config.Config, *settings
 	}
 	// The test events service verifies the tokens of the identity server that
 	// has this issuer.
-	s.events = newEventsService(t, cfg.Issuer)
-	s.events.SetStatus(s.eventsStatus)
-	cfg.Events.URL = s.events.Server.URL
+	if s.eventsURL != "" {
+		cfg.Events.URL = s.eventsURL
+	} else {
+		s.events = newEventsService(t, cfg.Issuer)
+		s.events.SetStatus(s.eventsStatus)
+		cfg.Events.URL = s.events.Server.URL
+	}
 	if s.idp != nil {
 		if s.idp.Google {
 			cfg.IDP.Google = config.GoogleIDP{ClientID: oidcprovider.GoogleClientID, AllowedDomains: s.idp.AllowedDomains}
