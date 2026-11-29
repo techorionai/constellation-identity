@@ -1,0 +1,75 @@
+{
+  "app": "identity",
+  "eventTypes": [
+    {
+      "dataSchema": {
+        "$defs": {
+          "ApiTokenRevokedReason": {
+            "anyOf": [
+              {
+                "const": "user",
+                "description": "The owner revoked the token.",
+                "type": "string"
+              },
+              {
+                "const": "admin",
+                "description": "An admin revoked the token.",
+                "type": "string"
+              },
+              {
+                "const": "user_disabled",
+                "description": "An admin disabled the user.",
+                "type": "string"
+              },
+              {
+                "const": "login_method_removed",
+                "description": "The identity service removed a login method of the user.",
+                "type": "string"
+              },
+              {
+                "const": "identity_link_removed",
+                "description": "The identity service removed an upstream identity link.",
+                "type": "string"
+              }
+            ],
+            "description": "The cause of the revoke of an API token. A new value is a MINOR change.\nIt needs a new registration file before the producer sends it.\nA consumer must not refuse an event because of an unknown value.\nThe consumer must still remove the cached result of the token."
+          },
+          "EventResourceId": {
+            "description": "A UUID in lowercase text form. The pattern is RE2 syntax.",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "Data of the event `identity.api_token.revoked`. It has no token value, no hash, no name, and no scope.",
+        "properties": {
+          "reason": {
+            "$ref": "#/$defs/ApiTokenRevokedReason",
+            "description": "The cause of the revoke."
+          },
+          "tokenId": {
+            "$ref": "#/$defs/EventResourceId",
+            "description": "ID of the API token. It has the same value as the introspection field `jti`."
+          },
+          "userId": {
+            "$ref": "#/$defs/EventResourceId",
+            "description": "ID of the owner of the API token."
+          }
+        },
+        "required": [
+          "tokenId",
+          "userId",
+          "reason"
+        ],
+        "type": "object",
+        "unevaluatedProperties": {
+          "not": {}
+        }
+      },
+      "description": "An API token was revoked.",
+      "type": "identity.api_token.revoked"
+    }
+  ],
+  "source": "/identity"
+}
