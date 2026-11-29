@@ -17,6 +17,7 @@ import (
 	"github.com/techorionai/constellation-identity/internal/domain"
 	"github.com/techorionai/constellation-identity/internal/ports/apitokens"
 	"github.com/techorionai/constellation-identity/internal/ports/ratelimit"
+	"github.com/techorionai/constellation-identity/internal/ports/tokenevents"
 	"github.com/techorionai/constellation-identity/internal/ports/userroles"
 	"github.com/techorionai/constellation-identity/internal/ports/users"
 )
@@ -50,9 +51,11 @@ type APITokensDeps struct {
 	UserRoles  userroles.Repository
 	Tx         transaction.Transactor
 	// Audit writes the audit entries in the transaction of the change.
-	Audit    audit.Writer
-	Settings APITokenSettings
-	Log      *slog.Logger
+	Audit audit.Writer
+	// TokenEvents writes the event of each revoke in the same transaction.
+	TokenEvents tokenevents.Writer
+	Settings    APITokenSettings
+	Log         *slog.Logger
 	// Now is the clock. The default is time.Now.
 	Now Clock
 }
@@ -259,12 +262,17 @@ func (a *APITokens) Revoke(ctx context.Context, userID, tokenID string) error {
 		return errAPITokenNotFound()
 	}
 	err := a.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		found, err := a.d.Tokens.Revoke(ctx, tokenID, userID, a.now())
+		found, revoked, err := a.d.Tokens.Revoke(ctx, tokenID, userID, a.now())
 		if err != nil {
 			return fmt.Errorf("revoke the api token: %w", err)
 		}
 		if !found {
 			return errAPITokenNotFound()
+		}
+		if revoked != nil {
+			if err := writeTokenRevoked(ctx, a.d.TokenEvents, domain.RevokeReasonUser, *revoked); err != nil {
+				return err
+			}
 		}
 		return writeAudit(ctx, a.d.Audit, a.now(), ActionAPITokenRevoke, targetAPIToken, tokenID, nil)
 	}, txName("revoke_api_token"))
@@ -282,12 +290,17 @@ func (a *APITokens) AdminRevoke(ctx context.Context, actor, tokenID string) erro
 		return errAPITokenNotFound()
 	}
 	err := a.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		found, err := a.d.Tokens.Revoke(ctx, tokenID, "", a.now())
+		found, revoked, err := a.d.Tokens.Revoke(ctx, tokenID, "", a.now())
 		if err != nil {
 			return fmt.Errorf("revoke the api token: %w", err)
 		}
 		if !found {
 			return errAPITokenNotFound()
+		}
+		if revoked != nil {
+			if err := writeTokenRevoked(ctx, a.d.TokenEvents, domain.RevokeReasonAdmin, *revoked); err != nil {
+				return err
+			}
 		}
 		return writeAudit(ctx, a.d.Audit, a.now(), ActionAPITokenRevoke, targetAPIToken, tokenID, nil)
 	}, txName("admin_revoke_api_token"))

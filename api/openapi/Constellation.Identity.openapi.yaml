@@ -5,6 +5,7 @@ info:
     The identity service API. The OAuth and OIDC endpoints use standard paths and RFC 6749 errors.
     The other operations use the prefix `/v1` and RFC 9457 errors.
     The permission manifest of the service is in `services/identity/manifest.json`.
+    The event types of the service are in `services/identity/events/event-types.json`.
   version: 0.0.0
 tags: []
 paths:
@@ -3858,6 +3859,119 @@ components:
           type: string
           description: Token for the next page. No value means that this is the last page.
       description: One page of personal API tokens.
+    ApiTokenRevokedData:
+      type: object
+      required:
+        - tokenId
+        - userId
+        - reason
+      properties:
+        tokenId:
+          allOf:
+            - $ref: '#/components/schemas/EventResourceId'
+          description: ID of the API token. It has the same value as the introspection field `jti`.
+        userId:
+          allOf:
+            - $ref: '#/components/schemas/EventResourceId'
+          description: ID of the owner of the API token.
+        reason:
+          allOf:
+            - $ref: '#/components/schemas/ApiTokenRevokedReason'
+          description: The cause of the revoke.
+      description: Data of the event `identity.api_token.revoked`. It has no token value, no hash, no name, and no scope.
+      additionalProperties: false
+    ApiTokenRevokedEvent:
+      type: object
+      required:
+        - specversion
+        - id
+        - source
+        - type
+        - time
+        - datacontenttype
+        - data
+        - actor
+        - actortype
+      properties:
+        specversion:
+          type: string
+          enum:
+            - '1.0'
+          description: CloudEvents version.
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: ID of the event. Unique for each `source`.
+        source:
+          type: string
+          minLength: 1
+          maxLength: 256
+          format: uri-reference
+          description: URI reference of the service that made the event, for example `/helpdesk`.
+        type:
+          allOf:
+            - $ref: '#/components/schemas/EventType'
+          description: Type of the event.
+        time:
+          type: string
+          format: date-time
+          description: Time when the event happened.
+        subject:
+          type: string
+          minLength: 1
+          maxLength: 256
+          pattern: ^api-tokens/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          description: ID of the resource, for example the ticket ID.
+        datacontenttype:
+          type: string
+          enum:
+            - application/json
+          description: Media type of `data`.
+        dataschema:
+          type: string
+          format: uri
+          description: URI of the schema of `data`.
+        data:
+          allOf:
+            - $ref: '#/components/schemas/ApiTokenRevokedData'
+          description: Data of the event.
+        actor:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: 'The `sub` of the token: the ID of the principal.'
+        actortype:
+          allOf:
+            - $ref: '#/components/schemas/PrincipalType'
+          description: Type of the principal in `actor`.
+        act:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: 'The `act` of the token: the agent that acts for the user.'
+        acttype:
+          allOf:
+            - $ref: '#/components/schemas/PrincipalType'
+          description: Type of the principal in `act`. Set `act` and `acttype` together, or set neither.
+        traceparent:
+          type: string
+          pattern: ^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$
+          description: W3C trace context (CloudEvents distributed tracing extension).
+      description: The event `identity.api_token.revoked`. The `subject` is `api-tokens/<tokenId>`.
+    ApiTokenRevokedReason:
+      type: string
+      enum:
+        - user
+        - admin
+        - user_disabled
+        - login_method_removed
+        - identity_link_removed
+      description: |-
+        The cause of the revoke of an API token. A new value is a MINOR change.
+        It needs a new registration file before the producer sends it.
+        A consumer must not refuse an event because of an unknown value.
+        The consumer must still remove the cached result of the token.
     AppKey:
       type: string
       maxLength: 32
@@ -4150,6 +4264,16 @@ components:
           description: Supported PKCE methods.
       additionalProperties: {}
       description: The OIDC discovery document. The model is open, so the service can add fields later.
+    EventResourceId:
+      type: string
+      pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+      format: uuid
+      description: A UUID in lowercase text form. The pattern is RE2 syntax.
+    EventType:
+      type: string
+      maxLength: 128
+      pattern: ^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){2,}$
+      description: Type of an event, for example `helpdesk.ticket.created`.
     FieldError:
       type: object
       required:

@@ -88,7 +88,7 @@ func newLinkRig(t *testing.T) *linkRig {
 		users.Rows[id] = domain.User{ID: id, Email: email, Name: id, Status: domain.UserActive, PasswordHash: "hash"}
 	}
 	r := &linkRig{links: mock.NewIdentityLinks(), users: users, events: &mock.Events{}, sess: mock.NewSessions(), mfa: mock.NewMFA()}
-	cmd := commands.NewIdentityLinks(commands.IdentityLinksDeps{
+	cmd := commands.NewIdentityLinks(commands.IdentityLinksDeps{TokenEvents: &mock.TokenEvents{},
 		Users: users, Links: r.links, Sessions: r.sess, APITokens: mock.NewAPITokens(users), MFA: r.mfa, Events: r.events, Audit: r.events, Tx: mock.Tx{},
 		PasskeysOn: true, ProviderOn: func(p string) bool { return p == "google" || p == "microsoft" },
 		Log: slog.New(slog.NewTextHandler(devNull{}, nil)), Now: func() time.Time { return mfaNow },

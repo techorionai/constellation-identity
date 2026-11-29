@@ -84,7 +84,7 @@ func newPasskeyRig(t *testing.T, on bool) *passkeyRig {
 	r := &passkeyRig{keys: mock.NewPasskeys(), events: &mock.Events{}, sess: mock.NewSessions()}
 	repo := mock.NewMFA()
 	repo.Passkeys = r.keys
-	cmd, err := commands.NewMFA(commands.MFADeps{
+	cmd, err := commands.NewMFA(commands.MFADeps{TokenEvents: &mock.TokenEvents{},
 		Users: users, UserRoles: roles, Sessions: r.sess, MFA: repo, Sealer: mock.Sealer{}, Pending: mock.NewPending(),
 		Passkeys: r.keys, WebAuthn: &mock.WebAuthn{}, Ceremonies: mock.NewCeremonies(), PasskeysOn: on,
 		Setups: mock.NewSetups(), Failures: mock.NewFailures(), Limiter: mock.NewLimiter(), Events: r.events, Audit: r.events, Tx: mock.Tx{},

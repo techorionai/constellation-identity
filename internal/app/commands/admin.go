@@ -32,6 +32,7 @@ import (
 	"github.com/techorionai/constellation-identity/internal/ports/onetimetokens"
 	"github.com/techorionai/constellation-identity/internal/ports/refreshtokens"
 	"github.com/techorionai/constellation-identity/internal/ports/sessions"
+	"github.com/techorionai/constellation-identity/internal/ports/tokenevents"
 	"github.com/techorionai/constellation-identity/internal/ports/userroles"
 	"github.com/techorionai/constellation-identity/internal/ports/users"
 )
@@ -53,7 +54,10 @@ type AdminDeps struct {
 	Tx          transaction.Transactor
 	// Audit writes the audit entries in the transaction of the change.
 	Audit audit.Writer
-	Log   *slog.Logger
+	// TokenEvents writes the event of each revoked API token in the same
+	// transaction.
+	TokenEvents tokenevents.Writer
+	Log         *slog.Logger
 	// MFA, Links, PasskeysOn, and ProviderOn give the login methods of a user for
 	// the enable rule. A nil repository means that the user has none of that kind.
 	MFA        mfa.Repository
@@ -296,11 +300,14 @@ func (a *Admin) UpdateUser(ctx context.Context, actor, id string, name *string, 
 			if _, err := a.d.Sessions.RevokeAllOfUser(ctx, id, now); err != nil {
 				return err
 			}
-			n, err := a.d.APITokens.RevokeAllOfUser(ctx, id, now)
+			revoked, err := a.d.APITokens.RevokeAllOfUser(ctx, id, now)
 			if err != nil {
 				return err
 			}
-			revokedTokens = n
+			if err := writeTokenRevoked(ctx, a.d.TokenEvents, domain.RevokeReasonUserDisabled, revoked...); err != nil {
+				return err
+			}
+			revokedTokens = len(revoked)
 			if err := a.d.Tokens.DeleteUnusedInvites(ctx, id); err != nil {
 				return err
 			}
@@ -734,6 +741,9 @@ func validationErr(fields []domain.FieldError) error {
 	return apperrors.NewValidationError(fields)
 }
 
+// newClientID makes the ID of a new client: cl_ and 16 hex characters. The
+// admin API takes no ID from the caller, so a client never gets the reserved
+// ID of the identity service.
 func newClientID() (string, error) {
 	b := make([]byte, 8)
 	if _, err := rand.Read(b); err != nil {

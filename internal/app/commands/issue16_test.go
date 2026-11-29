@@ -47,7 +47,7 @@ func (e *linkEnv) providerOn(p string) bool { return e.on[p] }
 func (e *linkEnv) rebuild(t *testing.T, passkeysOn bool) {
 	t.Helper()
 	log := slog.New(slog.NewTextHandler(e.logs, nil))
-	cmd, err := commands.NewMFA(commands.MFADeps{
+	cmd, err := commands.NewMFA(commands.MFADeps{TokenEvents: &mock.TokenEvents{},
 		Users: e.users, UserRoles: e.roles, Sessions: e.sessions, MFA: e.mfa, TOTP: e.totp, Sealer: mock.Sealer{}, Hasher: e.hasher,
 		Passkeys: e.keys, WebAuthn: e.wa, Ceremonies: e.ceremonies, PasskeysOn: passkeysOn,
 		Links: e.links, APITokens: e.tokens, ProviderOn: e.providerOn,
@@ -59,7 +59,7 @@ func (e *linkEnv) rebuild(t *testing.T, passkeysOn bool) {
 		t.Fatal(err)
 	}
 	e.cmd = cmd
-	e.links2 = commands.NewIdentityLinks(commands.IdentityLinksDeps{
+	e.links2 = commands.NewIdentityLinks(commands.IdentityLinksDeps{TokenEvents: &mock.TokenEvents{},
 		Users: e.users, Links: e.links, Sessions: e.sessions, APITokens: e.tokens, MFA: e.mfa, Events: e.events, Audit: e.events, Tx: mock.Tx{},
 		PasskeysOn: passkeysOn, ProviderOn: e.providerOn, Log: log, Now: e.clock,
 	})
@@ -392,8 +392,8 @@ func TestIssue16_APITokenRecordsAMR(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if want := map[string]int{"fed": 1, "hwk": 0}[method]; n != want {
-			t.Fatalf("revoked with %s = %d, want %d", method, n, want)
+		if want := map[string]int{"fed": 1, "hwk": 0}[method]; len(n) != want {
+			t.Fatalf("revoked with %s = %d, want %d", method, len(n), want)
 		}
 	}
 	got := rows()

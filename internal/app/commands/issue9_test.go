@@ -51,7 +51,7 @@ func (e *tokenEnv) logger() *slog.Logger {
 }
 
 func (e *tokenEnv) cmd() *commands.APITokens {
-	return commands.NewAPITokens(commands.APITokensDeps{
+	return commands.NewAPITokens(commands.APITokensDeps{TokenEvents: &mock.TokenEvents{},
 		Tokens: e.api, Users: e.users, UserRoles: e.roles, Tx: mock.Tx{}, Audit: &mock.Events{}, Log: e.logger(), Now: e.clock,
 		Settings: commands.APITokenSettings{DefaultTTLDays: 90, MaxTTLDays: 365, MaxPerUser: e.max},
 	})
@@ -380,7 +380,7 @@ func TestIssue9_U19_LogRecords(t *testing.T) {
 	// The admin disables user 1. Two tokens are active.
 	e.roles.Perms[domain.AdminRole] = []string{domain.AdminPermission}
 	e.roles.Rows[user2] = []domain.RoleRef{domain.AdminRole}
-	admin := commands.NewAdmin(commands.AdminDeps{
+	admin := commands.NewAdmin(commands.AdminDeps{TokenEvents: &mock.TokenEvents{},
 		Users: e.users, UserRoles: e.roles, Sessions: e.sessions, Tokens: e.tokens, APITokens: e.api,
 		Lock: noLock{}, Tx: mock.Tx{}, Audit: &mock.Events{}, Log: e.logger(), Now: e.clock,
 	})
@@ -431,7 +431,7 @@ func adminWithRoles(e *tokenEnv, rows ...domain.RoleRef) *commands.Admin {
 			e.roles.Perms[r] = []string{"x:y:z"}
 		}
 	}
-	return commands.NewAdmin(commands.AdminDeps{
+	return commands.NewAdmin(commands.AdminDeps{TokenEvents: &mock.TokenEvents{},
 		Users: e.users, UserRoles: e.roles, Sessions: e.sessions, Tokens: e.tokens, APITokens: e.api,
 		Lock: noLock{}, Tx: mock.Tx{}, Audit: &mock.Events{}, Log: e.logger(), Now: e.clock,
 	})

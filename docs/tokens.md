@@ -185,7 +185,29 @@ A personal API token is a long-lived credential of one user. A user makes, lists
 - Create runs in one transaction under the lock of the user row. The user must have the status `active`. Otherwise the result is 403 `user_token_required` and no row is made. This closes the gap between the disable of a user and the end of the 15 minute access token.
 - A revoke of a token of another user, of an unknown ID, or of an ID that is not a UUID gives 404 `api_token_not_found`. A revoke of a token that is revoked already gives 204.
 - Each create and each revoke writes the `info` record `identity.api_token.change` with `actor_id`, `operation` (`create` or `revoke`), and `token_id`.
+- A revoke that changes a token writes the event `identity.api_token.revoked` in the same transaction (see "Revoke event"). A repeated revoke writes no event.
 - The retention job `api_tokens` removes a row `IDENTITY_RETENTION__API_TOKENS__PERIOD` after it expired or was revoked.
+
+### Revoke event
+
+Each change of an API token from active to revoked writes one CloudEvent to the event outbox, in the transaction of the revoke. The relay publishes it to `events.stream:identity`. The services that use the `platform-go` introspection verifier read the stream and remove the cached result of the token before its time ends.
+
+- Type `identity.api_token.revoked`, source `/identity`, subject `api-tokens/<tokenId>`. The data is `{tokenId, userId, reason}`. `tokenId` has the value of the introspection field `jti`. The data has no token value, no hash, no name, and no scope.
+- The `reason` is one of: `user` (the owner revoked the token), `admin` (an admin revoked it), `user_disabled` (an admin disabled the user), `login_method_removed` (a passkey was removed or the MFA was reset), or `identity_link_removed` (an upstream link was removed).
+- The actor of the event is the principal of the request, as in the audit entry of the same call. The subcommand `reset-mfa` has no principal, so the actor is `identity`, type `service`.
+- A revoke that changes no row (the token was revoked already, or it expired) writes no event. The bulk revoke of a disable, a passkey removal, an MFA reset, and a link removal changes only tokens that are active at that time.
+- If the event cannot be written, the revoke rolls back and the response is 503. This includes a use case that has no event writer, which is a wiring error. A revoke never passes with no event.
+- The effect on the cache of a service: with the listener, a revoked token stops working in about one poll interval (default 1 s). Without the listener, it works until the cache time ends (60 seconds or less).
+
+### The internal token
+
+The service registers its event types with the events service. For this it makes one access token for itself, with no client row and no key pair. This is the only token that the service makes outside the token endpoint. It follows the rules of the token endpoint:
+
+- Claims: `iss`, `sub` and `client_id` `identity`, `principal_type` `service`, `app` `identity`, `aud` `events`, `scope` `events:event_type:register`, the times, and a new `jti` for each token. The header has `typ` `at+jwt`. The lifetime is 5 minutes. The service signs with the active signing key.
+- One audience and one scope. They are constants in the code. The source returns an error and no token for another audience or scope.
+- Audit: for each token, the service writes the entry `identity:token:issue` before it uses the token. The actor is `identity`, type `service`. The details are `grant` `internal`, `clientId` `identity`, `audience`, `scopes`, `jti`, and `expiresAt`. If the write fails, there is no token and the registration tries again later.
+- Storage: the token stays in memory only, until 30 seconds before `exp`. It never goes to a log, a span, an error text, or a database row. The audit entry has the `jti`, never the token.
+- The client ID `identity` is reserved, so no client row can have the same `sub` (see `configuration.md`).
 
 ## Token exchange
 

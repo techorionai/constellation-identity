@@ -26,6 +26,7 @@ import (
 	"github.com/techorionai/constellation-platform-go/migrate"
 	migratepg "github.com/techorionai/constellation-platform-go/migrate/postgres"
 	"github.com/techorionai/constellation-platform-go/outbox"
+	outboxpg "github.com/techorionai/constellation-platform-go/outbox/postgres"
 	"github.com/techorionai/constellation-platform-go/requestid"
 	platformsecrets "github.com/techorionai/constellation-platform-go/secrets"
 	secretspg "github.com/techorionai/constellation-platform-go/secrets/postgres"
@@ -38,6 +39,7 @@ import (
 
 	"github.com/techorionai/constellation-identity/api/openapi"
 	adapterjose "github.com/techorionai/constellation-identity/internal/adapters/jose"
+	"github.com/techorionai/constellation-identity/internal/adapters/outboxevents"
 	"github.com/techorionai/constellation-identity/internal/adapters/postgres"
 	adaptersecrets "github.com/techorionai/constellation-identity/internal/adapters/secrets"
 	adaptervalkey "github.com/techorionai/constellation-identity/internal/adapters/valkey"
@@ -169,17 +171,22 @@ type App struct {
 	audit      audit.Writer
 	tx         transaction.Transactor
 	auditRelay *outbox.Relay
-	state      *health.State
-	adminL     net.Listener
-	admin      *http.Server
-	pubL       net.Listener
-	pub        *http.Server
-	mgr        *keys.Manager
-	limits     *commands.RateLimits
-	deniedGate *commands.TokenDeniedGate
-	cache      *keys.Cache
-	verify     *jwt.Verifier
-	reg        metric.Registration
+	// eventsRelay moves the event outbox rows to events.stream:identity.
+	// tokenEvents writes the revoke events of the API tokens in the transaction
+	// of the revoke.
+	eventsRelay *outbox.Relay
+	tokenEvents *outboxevents.Writer
+	state       *health.State
+	adminL      net.Listener
+	admin       *http.Server
+	pubL        net.Listener
+	pub         *http.Server
+	mgr         *keys.Manager
+	limits      *commands.RateLimits
+	deniedGate  *commands.TokenDeniedGate
+	cache       *keys.Cache
+	verify      *jwt.Verifier
+	reg         metric.Registration
 	// ring is the key ring of the secrets. The TOTP sealer uses it.
 	ring *platformsecrets.KeyRing
 	// secrets is the secrets service. The client secrets of the upstream
@@ -189,6 +196,9 @@ type App struct {
 	sessionReg    metric.Registration
 	stopRetention context.CancelFunc
 	retentionWG   sync.WaitGroup
+	// stopPublisher stops the registration of the event types.
+	stopPublisher context.CancelFunc
+	publisherWG   sync.WaitGroup
 
 	serveWG   sync.WaitGroup
 	closeOnce sync.Once
@@ -220,6 +230,10 @@ func Start(ctx context.Context, cfg config.Config, opts ...Option) (_ *App, err 
 		}
 	}()
 
+	// The events settings stop the start before any connection.
+	if err := cfg.ValidateEvents(); err != nil {
+		return nil, err
+	}
 	// The clients file errors stop the start before any connection. So do the
 	// scope table check and the check of the own manifest.
 	clientConfigs, err := config.LoadClientsFile(cfg.ClientsFile)
@@ -231,6 +245,10 @@ func Start(ctx context.Context, cfg config.Config, opts ...Option) (_ *App, err 
 		return nil, err
 	}
 	ownManifest, err := loadOwnManifest()
+	if err != nil {
+		return nil, err
+	}
+	eventReg, err := loadEventTypes()
 	if err != nil {
 		return nil, err
 	}
@@ -311,6 +329,14 @@ func Start(ctx context.Context, cfg config.Config, opts ...Option) (_ *App, err 
 		return nil, err
 	}
 	a.audit = notifyWriter{inner: rawAudit, tx: a.tx, relay: a.auditRelay}
+	// Make the event relay and the event writer. The revoke use cases write the
+	// events in their transactions.
+	if a.eventsRelay, err = newEventsRelay(a.db.Pool, a.kv, log); err != nil {
+		return nil, err
+	}
+	if a.tokenEvents, err = newEventWriter(a.db.Pool, eventReg, a.tx, a.eventsRelay.Notify); err != nil {
+		return nil, err
+	}
 
 	// Publish the own manifest before the public server starts, so that the
 	// roles of the identity service exist before the first request.
@@ -375,6 +401,18 @@ func Start(ctx context.Context, cfg config.Config, opts ...Option) (_ *App, err 
 		defer a.retentionWG.Done()
 		_ = a.auditRelay.Run(retentionCtx)
 	}()
+	a.retentionWG.Add(1)
+	go func() {
+		defer a.retentionWG.Done()
+		_ = a.eventsRelay.Run(retentionCtx)
+	}()
+	// Register the event types in the background. The readiness does not wait
+	// for it, because the events service needs identity at its start.
+	typesPublisher, err := a.newEventTypePublisher(eventReg, o)
+	if err != nil {
+		return nil, err
+	}
+	a.runEventTypePublisher(ctx, typesPublisher)
 
 	// 5. Sync the clients file.
 	syncClients := decorators.ApplyTracingNoResult(decorators.ApplyLoggingNoResult[commands.SyncClients](
@@ -548,6 +586,10 @@ func (a *App) release(ctx context.Context) {
 		if a.pub != nil {
 			_ = a.pub.Close()
 		}
+		if a.stopPublisher != nil {
+			a.stopPublisher()
+			a.publisherWG.Wait()
+		}
 		if a.stopRetention != nil {
 			a.stopRetention()
 			a.retentionWG.Wait()
@@ -591,9 +633,19 @@ func (a *App) release(ctx context.Context) {
 	})
 }
 
-// RunMigrations runs the migrations of the audit outbox, the migrations of the
-// secrets store, then the migrations of the service.
+// RunMigrations runs the migrations of the event outbox, the migrations of the
+// audit outbox, the migrations of the secrets store, then the migrations of the
+// service.
 func RunMigrations(ctx context.Context, db *clientpg.Client) error {
+	outboxMigrator, err := migratepg.NewMigrator(db.Pool, outboxpg.Migrations(),
+		migratepg.MigratorOptions{MigrationsTable: outboxpg.MigrationsTable})
+	if err != nil {
+		return fmt.Errorf("make the event outbox migrator: %w", err)
+	}
+	if _, err := migrate.Run(ctx, migratepg.NewLocker(db.Pool, outboxpg.MigrationsTable), outboxMigrator,
+		migrate.Options{Name: outboxpg.MigrationsTable}); err != nil {
+		return fmt.Errorf("run the event outbox migrations: %w", err)
+	}
 	auditMigrator, err := migratepg.NewMigrator(db.Pool, auditpg.Migrations(),
 		migratepg.MigratorOptions{MigrationsTable: auditpg.MigrationsTable})
 	if err != nil {

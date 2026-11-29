@@ -28,7 +28,7 @@ func (failingSessions) Create(context.Context, domain.Session) error {
 func TestR2_SessionFailureKeepsCode(t *testing.T) {
 	m := newMFAEnv(t)
 	secret, codes := m.enable(t, userA, "a@example.com")
-	cmd, err := commands.NewMFA(commands.MFADeps{
+	cmd, err := commands.NewMFA(commands.MFADeps{TokenEvents: &mock.TokenEvents{},
 		Users: m.users, UserRoles: m.roles, Sessions: failingSessions{m.sessions}, MFA: m.mfa, TOTP: m.totp, Sealer: mock.Sealer{},
 		Pending: m.pending, Setups: m.setups, Failures: m.failures, Limiter: m.limiter, Events: m.events, Audit: m.events, Tx: mock.Tx{},
 		Policy: policy, RequireMFAForAdmins: m.require, Issuer: "Constellation", MaxFailures: 10, FailureWindow: 15 * time.Minute,

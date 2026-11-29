@@ -55,8 +55,9 @@ func TestIssue25Integration(t *testing.T) {
 		if n := f.countWhere(`SELECT count(*) FROM information_schema.tables WHERE table_name IN ('platform_audit_outbox', 'platform_audit_outbox_schema_migrations')`); n != 2 {
 			t.Fatalf("tables = %d, want 2", n)
 		}
-		if n := f.countWhere(`SELECT count(*) FROM information_schema.tables WHERE table_name = 'platform_outbox'`); n != 0 {
-			t.Fatal("the identity service runs no events outbox in this issue")
+		// Issue 33: the service has an event outbox and its migrations table too.
+		if n := f.countWhere(`SELECT count(*) FROM information_schema.tables WHERE table_name IN ('platform_outbox', 'platform_outbox_schema_migrations')`); n != 2 {
+			t.Fatalf("event outbox tables = %d, want 2", n)
 		}
 	})
 

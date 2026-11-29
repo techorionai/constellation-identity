@@ -16,6 +16,7 @@ import (
 	"github.com/techorionai/constellation-identity/internal/ports/mfa"
 	"github.com/techorionai/constellation-identity/internal/ports/securitynotices"
 	"github.com/techorionai/constellation-identity/internal/ports/sessions"
+	"github.com/techorionai/constellation-identity/internal/ports/tokenevents"
 	"github.com/techorionai/constellation-identity/internal/ports/users"
 )
 
@@ -36,6 +37,9 @@ type IdentityLinksDeps struct {
 	Events    securitynotices.Notices
 	Audit     audit.Writer
 	Tx        transaction.Transactor
+	// TokenEvents writes the event of each revoked API token in the same
+	// transaction.
+	TokenEvents tokenevents.Writer
 	// PasskeysOn is true when the service accepts passkeys. ProviderOn tells if a
 	// provider is on.
 	PasskeysOn bool
@@ -212,7 +216,11 @@ func (l *IdentityLinks) Remove(ctx context.Context, in RemoveIdentityLink) error
 			return err
 		}
 		if l.d.APITokens != nil {
-			if _, err := l.d.APITokens.RevokeWithMethod(ctx, u.ID, domain.AMRFederated, now); err != nil {
+			revoked, err := l.d.APITokens.RevokeWithMethod(ctx, u.ID, domain.AMRFederated, now)
+			if err != nil {
+				return err
+			}
+			if err := writeTokenRevoked(ctx, l.d.TokenEvents, domain.RevokeReasonIdentityLinkGone, revoked...); err != nil {
 				return err
 			}
 		}

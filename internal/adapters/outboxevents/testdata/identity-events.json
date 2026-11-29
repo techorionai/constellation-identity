@@ -1,0 +1,59 @@
+{
+  "ApiTokenRevokedData": {
+    "valid": [
+      {
+        "tokenId": "0192f4c0-7b1a-7c3e-9a55-3f2d1c0b9a88",
+        "userId": "0192f4c0-7b1a-7c3e-9a55-3f2d1c0b9a89",
+        "reason": "user"
+      },
+      {
+        "tokenId": "0192f4c0-7b1a-7c3e-9a55-3f2d1c0b9a88",
+        "userId": "0192f4c0-7b1a-7c3e-9a55-3f2d1c0b9a89",
+        "reason": "admin"
+      },
+      {
+        "tokenId": "0192f4c0-7b1a-7c3e-9a55-3f2d1c0b9a88",
+        "userId": "0192f4c0-7b1a-7c3e-9a55-3f2d1c0b9a89",
+        "reason": "user_disabled"
+      },
+      {
+        "tokenId": "0192f4c0-7b1a-7c3e-9a55-3f2d1c0b9a88",
+        "userId": "0192f4c0-7b1a-7c3e-9a55-3f2d1c0b9a89",
+        "reason": "login_method_removed"
+      },
+      {
+        "tokenId": "0192f4c0-7b1a-7c3e-9a55-3f2d1c0b9a88",
+        "userId": "0192f4c0-7b1a-7c3e-9a55-3f2d1c0b9a89",
+        "reason": "identity_link_removed"
+      }
+    ],
+    "invalid": [
+      { "rule": "missing tokenId", "value": { "userId": "0192f4c0-7b1a-7c3e-9a55-3f2d1c0b9a89", "reason": "user" } },
+      { "rule": "missing userId", "value": { "tokenId": "0192f4c0-7b1a-7c3e-9a55-3f2d1c0b9a88", "reason": "user" } },
+      { "rule": "missing reason", "value": { "tokenId": "0192f4c0-7b1a-7c3e-9a55-3f2d1c0b9a88", "userId": "0192f4c0-7b1a-7c3e-9a55-3f2d1c0b9a89" } },
+      { "rule": "unknown reason", "value": { "tokenId": "0192f4c0-7b1a-7c3e-9a55-3f2d1c0b9a88", "userId": "0192f4c0-7b1a-7c3e-9a55-3f2d1c0b9a89", "reason": "expired" } },
+      { "rule": "reason in upper case", "value": { "tokenId": "0192f4c0-7b1a-7c3e-9a55-3f2d1c0b9a88", "userId": "0192f4c0-7b1a-7c3e-9a55-3f2d1c0b9a89", "reason": "Admin" } },
+      { "rule": "extra field token", "value": { "tokenId": "0192f4c0-7b1a-7c3e-9a55-3f2d1c0b9a88", "userId": "0192f4c0-7b1a-7c3e-9a55-3f2d1c0b9a89", "reason": "user", "token": "secret" } },
+      { "rule": "upper case tokenId", "value": { "tokenId": "0192F4C0-7B1A-7C3E-9A55-3F2D1C0B9A88", "userId": "0192f4c0-7b1a-7c3e-9a55-3f2d1c0b9a89", "reason": "user" } },
+      { "rule": "tokenId is not a UUID", "value": { "tokenId": "tok_1", "userId": "0192f4c0-7b1a-7c3e-9a55-3f2d1c0b9a89", "reason": "user" } },
+      { "rule": "empty tokenId", "value": { "tokenId": "", "userId": "0192f4c0-7b1a-7c3e-9a55-3f2d1c0b9a89", "reason": "user" } },
+      { "rule": "null tokenId", "value": { "tokenId": null, "userId": "0192f4c0-7b1a-7c3e-9a55-3f2d1c0b9a89", "reason": "user" } }
+    ]
+  },
+  "ApiTokenRevokedEvent": {
+    "specversion": "1.0",
+    "id": "evt-identity-001",
+    "source": "/identity",
+    "type": "identity.api_token.revoked",
+    "time": "2026-11-29T10:00:00Z",
+    "subject": "api-tokens/0192f4c0-7b1a-7c3e-9a55-3f2d1c0b9a88",
+    "datacontenttype": "application/json",
+    "data": {
+      "tokenId": "0192f4c0-7b1a-7c3e-9a55-3f2d1c0b9a88",
+      "userId": "0192f4c0-7b1a-7c3e-9a55-3f2d1c0b9a89",
+      "reason": "user"
+    },
+    "actor": "0192f4c0-7b1a-7c3e-9a55-3f2d1c0b9a89",
+    "actortype": "user"
+  }
+}

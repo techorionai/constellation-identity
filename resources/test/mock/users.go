@@ -27,6 +27,33 @@ func (Tx) WithinTx(ctx context.Context, fn func(ctx context.Context) error, _ ..
 // AfterCommit runs fn at once.
 func (Tx) AfterCommit(ctx context.Context, fn func(ctx context.Context)) { fn(ctx) }
 
+// RollbackTx is a transactor that runs the function and records whether the
+// transaction would roll back: it rolls back if the function returns an error.
+// It makes no real transaction.
+type RollbackTx struct{ State *TxState }
+
+// TxState is the record of a RollbackTx.
+type TxState struct {
+	// Commits and Rollbacks count the transactions that ended.
+	Commits, Rollbacks int
+}
+
+var _ transaction.Transactor = RollbackTx{}
+
+// WithinTx runs fn and records the end.
+func (t RollbackTx) WithinTx(ctx context.Context, fn func(ctx context.Context) error, _ ...transaction.Option) error {
+	err := fn(ctx)
+	if err != nil {
+		t.State.Rollbacks++
+	} else {
+		t.State.Commits++
+	}
+	return err
+}
+
+// AfterCommit runs fn at once.
+func (RollbackTx) AfterCommit(ctx context.Context, fn func(ctx context.Context)) { fn(ctx) }
+
 // Users is an in-memory user repository.
 type Users struct {
 	mu   sync.Mutex

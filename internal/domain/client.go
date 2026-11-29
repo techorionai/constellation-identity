@@ -99,3 +99,12 @@ func ValidatePublicJWK(jwk PublicJWK) error {
 	}
 	return nil
 }
+
+// ReservedClientID is the client ID of the identity service itself. It is the
+// sub and the client_id of the internal token that the service makes for the
+// events service. No client row can have it, so the audit entries of the
+// internal token never agree with a registered client.
+const ReservedClientID = IdentityApp
+
+// IsReservedClientID reports whether id is the reserved client ID.
+func IsReservedClientID(id string) bool { return id == ReservedClientID }

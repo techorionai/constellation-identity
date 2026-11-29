@@ -34,7 +34,7 @@ func newU25() *u25 {
 	_, _ = e.roles.Assign(ctx, "a", domain.AdminRole, domain.AssignmentAPI)
 	_, _ = e.roles.Assign(ctx, "b", domain.RoleRef{App: "ops", Role: "root"}, domain.AssignmentAPI)
 	ev := &mock.Events{}
-	return &u25{env: e, ev: ev, admin: commands.NewAdmin(commands.AdminDeps{
+	return &u25{env: e, ev: ev, admin: commands.NewAdmin(commands.AdminDeps{TokenEvents: &mock.TokenEvents{},
 		Users: e.users, UserRoles: e.roles, Sessions: e.sessions, Tokens: e.tokens, APITokens: mock.NewAPITokens(e.users),
 		Lock: noLock{}, Tx: mock.Tx{}, Audit: ev, Now: e.clock, Manifests: &roleManifests{},
 	})}
@@ -192,7 +192,7 @@ func TestIssue25_U3_WriterError(t *testing.T) {
 		t.Fatalf("audits = %+v", u.ev.Audits)
 	}
 	// A command with no writer gives an error, so no change has no entry.
-	_, err := commands.NewAdmin(commands.AdminDeps{Users: u.users, Tx: mock.Tx{}, Lock: noLock{}}).UpdateUser(ctx, "x", "b", &name, nil)
+	_, err := commands.NewAdmin(commands.AdminDeps{TokenEvents: &mock.TokenEvents{}, Users: u.users, Tx: mock.Tx{}, Lock: noLock{}}).UpdateUser(ctx, "x", "b", &name, nil)
 	if !errors.Is(err, commands.ErrNoAuditWriter) {
 		t.Errorf("no writer: err = %v, want ErrNoAuditWriter", err)
 	}
@@ -310,7 +310,7 @@ func TestIssue25_R12_UpdateChangedFields(t *testing.T) {
 	f := newFixture(t)
 	ev := &mock.Events{}
 	agents, aroles := mock.NewAgents(), mock.NewAgentRoles()
-	admin := commands.NewAdmin(commands.AdminDeps{
+	admin := commands.NewAdmin(commands.AdminDeps{TokenEvents: &mock.TokenEvents{},
 		Clients: f.clients, Agents: agents, AgentRoles: aroles, Manifests: &roleManifests{}, Tx: mock.Tx{}, Audit: ev,
 		Now: func() time.Time { return now },
 	})

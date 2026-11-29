@@ -48,6 +48,7 @@ If the transaction fails, the old keys stay, and the next pass deletes the new s
 | Signing key repository | `internal/ports/signingkeys` | `internal/adapters/postgres` |
 | Private key store | `internal/ports/privatekeys` | `internal/adapters/secrets` on `secrets.Service` |
 | Token signer | `internal/ports/tokensigner` | `internal/adapters/jose` |
+| API token events | `internal/ports/tokenevents` | `internal/adapters/outboxevents` on the event outbox of `platform-go` |
 | Client repository | `internal/ports/clients` | `internal/adapters/postgres` |
 | Manifest and role repository | `internal/ports/manifests` | `internal/adapters/postgres` |
 | Client role repository | `internal/ports/clientroles` | `internal/adapters/postgres` |
@@ -131,14 +132,23 @@ All paths that touch a session and its refresh token families lock in one order:
 1. Load the clients file (an error stops the start).
 2. Connect to PostgreSQL and Valkey.
 3. Start the admin server. `/livez` is 200 and `/readyz` is 503.
-4. Run the migrations of `secrets/postgres`, then the migrations of the service. Then publish the own manifest of the service (the roles `identity:admin`, `identity:service`, and `identity:user`). Then, under a PostgreSQL advisory lock, make the first-admin setup token if no active user has the role `identity:admin` and no valid setup token exists, and write one log record with the expiry (the record has no link). See [first-start.md](first-start.md).
+4. Run the migrations of the event outbox (`outbox/postgres`), the migrations of the audit outbox, the migrations of `secrets/postgres`, then the migrations of the service. Then publish the own manifest of the service (the roles `identity:admin`, `identity:service`, and `identity:user`). Then, under a PostgreSQL advisory lock, make the first-admin setup token if no active user has the role `identity:admin` and no valid setup token exists, and write one log record with the expiry (the record has no link). See [first-start.md](first-start.md).
 5. Load the key cache. A key that does not decrypt stops the start. Then run the key manager one time and load the cache again. The first load comes before the manager, so the manager never makes a key after a master key change.
 6. Start the key manager loop (10 minutes) and the cache reload loop (1 minute).
 7. Sync the clients file.
 8. Start the retention jobs and the gauge of active sessions.
 9. Start the public server and mark the service ready.
 
+The event relay starts next to the audit relay (step 8). After the key manager loaded the keys, the service starts the registration of the event types in the background (see "Event types"). The readiness does not wait for it.
+
 The readiness checks are `postgres`, `valkey`, `migrations`, and `signing_key` (an active key is in the cache).
+
+## Event outbox and event types
+
+- The service has an event outbox (`platform_outbox`, migrations of `platform-go`) and an event relay (name `events`). The relay publishes to `events.stream:identity`. It runs next to the audit relay with the same life cycle. The retention jobs `OUTBOX` and `EVENT_STREAM` remove old rows and old entries.
+- A use case that revokes API tokens writes the events through the port `tokenevents`, in the same transaction as the `UPDATE`. The repository returns the IDs of the tokens that it changed (`RETURNING`), so one event is written for each changed token. The subcommand `reset-mfa` writes the rows in its own transaction and runs no relay. The relay of the running service publishes them.
+- Event types: the service embeds `identity.event-types.json` of the contract. At the start, it registers the file with the events service in the background (`eventtypes` and `clients/events` of `platform-go`), with a retry. The token for the events service comes from the internal token source (see `tokens.md` and the exception to VISION 6.4 in `security.md`).
+- A registration that the events service rejects (`eventtypes.ErrRejected` or an invalid registration, for example a status 422 or a response above the size limit) is not sent again. Identity writes one `error` log record `identity.event_types.not_registered` with the field `error_code`, and it stays ready. The revoke paths still write events to the outbox and the relay still publishes them. The events service flags or refuses events of an unregistered type, so an operator must fix the cause and restart identity. A status 401 or 403 is a denial (`eventtypes.ErrDenied`). The publisher retries it with a backoff, so a fix of the role of the client works without a restart.
 
 ## Key lifecycle
 

@@ -14,7 +14,7 @@ The service reads its settings from environment variables with the prefix `IDENT
 | `IDENTITY_ADMIN__CHECK_TIMEOUT` | `2s` | | Time limit of the readiness checks. |
 | `IDENTITY_ADMIN__DRAIN_DELAY` | `5s` | | Time that `/readyz` is 503 before the public server stops. |
 | `IDENTITY_DATABASE__URL`, `IDENTITY_DATABASE__NAME` | required | platform-go `clients/postgres` rules | PostgreSQL. Also `IDENTITY_DATABASE__URL_FILE`. |
-| `IDENTITY_VALKEY__ADDRESS`, `IDENTITY_VALKEY__KEY_PREFIX` | required | platform-go `clients/valkey` rules | Valkey. Use the key prefix `identity`. The service keeps the login failure counters, the auth requests, the authorization codes, and the used-code markers in Valkey. The `jti` values of client assertions are in PostgreSQL. API tokens are in PostgreSQL only. The service checks Valkey in `/readyz`. The Valkey user of the service needs the audit producer selectors of `platform-go` (`AuditProducerSelectors("identity")`): `(~audit.stream:identity +xadd +xtrim)` only. The provisioner registers `identity` in the trusted set `audit.apps` (`SADD audit.apps identity` as admin). `Publish` sends no index command. The old selector `(~audit.streams +sadd)` can stay until all producers use `platform-go` v0.9.0. See the section "Upgrade from v0.8.0 to v0.9.0" in the `docs/usage.md` file of `constellation-platform-go`. Without the stream selector, the audit relay cannot publish and the audit outbox grows. The service user must not have the reader selectors. |
+| `IDENTITY_VALKEY__ADDRESS`, `IDENTITY_VALKEY__KEY_PREFIX` | required | platform-go `clients/valkey` rules | Valkey. Use the key prefix `identity`. The service keeps the login failure counters, the auth requests, the authorization codes, and the used-code markers in Valkey. The `jti` values of client assertions are in PostgreSQL. API tokens are in PostgreSQL only. The service checks Valkey in `/readyz`. The Valkey user of the service needs the audit producer selectors of `platform-go` (`AuditProducerSelectors("identity")`): `(~audit.stream:identity +xadd +xtrim)`, and the write selector of the event stream: `(~events.stream:identity +xadd +xtrim)` (the first selector of `ACLSelectors("identity")`). The service writes the revoke events of API tokens to `events.stream:identity`. The provisioner registers `identity` in the trusted set `audit.apps` (`SADD audit.apps identity` as admin). `Publish` sends no index command. The old selector `(~audit.streams +sadd)` can stay until all producers use `platform-go` v0.9.0. See the section "Upgrade from v0.8.0 to v0.9.0" in the `docs/usage.md` file of `constellation-platform-go`. Without the stream selector, the audit relay cannot publish and the audit outbox grows. The service user must not have the reader selectors. |
 | `IDENTITY_SECRETS__MASTER_KEY` or `IDENTITY_SECRETS__MASTER_KEY_FILE` | required | 32 bytes, base64 | Master key for the envelope encryption of the signing keys. |
 | `IDENTITY_SECRETS__MASTER_KEY_ID` | required | `^[a-z0-9-]{1,32}$` | ID of the master key. |
 | `IDENTITY_SECRETS__PREVIOUS_KEYS` | empty | `<id>:<base64>` items, separated by commas | Old master keys, for master key rotation. |
@@ -49,6 +49,9 @@ The service reads its settings from environment variables with the prefix `IDENT
 | `IDENTITY_API_TOKEN__MAX_TTL_DAYS` | `365` | 1 to 365 | Largest `expiresInDays` of a personal API token. |
 | `IDENTITY_API_TOKEN__MAX_PER_USER` | `50` | 1 to 500 | Active API tokens of one user. The create also refuses a user with 10 times this number of rows (active, expired, and revoked). |
 | `IDENTITY_RETENTION__API_TOKENS__PERIOD` | `168h` | | Age after which the service deletes API tokens that expired or were revoked. Also `INTERVAL` and `BATCH_SIZE`. |
+| `IDENTITY_RETENTION__OUTBOX__PERIOD`, `IDENTITY_RETENTION__EVENT_STREAM__PERIOD` | `72h` | | Age after which the service deletes published rows of the table `platform_outbox` (the event outbox) and deletes old entries of the Valkey stream `events.stream:identity`. Also `INTERVAL` and `BATCH_SIZE`. A row that is not published stays. A service that uses the revocation listener of `platform-go` reads the stream with `XRANGE`, so a period of 72 hours or more is safe for a restart of a consumer. |
+| `IDENTITY_EVENTS__URL` | required, no default | An `https` URL. An `http` URL needs `IDENTITY_EVENTS__ALLOW_INSECURE_HTTP`. | Base URL of the events service. The service registers its event types there at the start (see "Event types" in `architecture.md`). Only the command that runs the service (no argument) needs it. A missing URL stops this command with a message that names the variable. The subcommands do not read it. |
+| `IDENTITY_EVENTS__TIMEOUT`, `IDENTITY_EVENTS__ALLOW_INSECURE_HTTP` | `10s`, `false` | | Time limit of one request to the events service. The flag allows an `http` URL. Use it only for a local Compose stack and tests. |
 | `IDENTITY_RETENTION__AUDIT_OUTBOX__PERIOD`, `IDENTITY_RETENTION__AUDIT_STREAM__PERIOD` | `168h` | | Age after which the service deletes published rows of the table `platform_audit_outbox` and deletes old entries of the Valkey stream `audit.stream:identity`. Also `INTERVAL` and `BATCH_SIZE`. A row that is not published stays. Use a period that is longer than the longest stop of the audit service. The job also deletes entries that the audit service did not read. |
 | `IDENTITY_OIDC__AUTH_REQUEST_TTL` | `10m` | 1 to 60 minutes | Life of an auth request. |
 | `IDENTITY_OIDC__CODE_TTL` | `60s` | 10 seconds to 10 minutes | Life of an authorization code. |
@@ -100,6 +103,7 @@ Rules:
 - `roles` is a list of role references `<app>:<role>`. A value that does not match the form, or that occurs two times, is an error. The error names the client and the value.
 - `clients: []` is valid.
 - An error stops the start. The message names the client and the field.
+- The client ID `identity` is reserved for the identity service. A client with this ID is an error (field `id`). The service uses this ID as `sub` and `client_id` of its internal token (see `tokens.md`). The admin API never takes an ID from the caller, so it cannot make a client with this ID.
 
 At each start the service replaces the assignments with the source `config` of each client with the `roles` of the file. An assignment with the source `api` stays. A role that does not exist yet, because its app did not publish the manifest, is a pending assignment. It applies when the manifest arrives, so services can start in any order. Every service client also has the implicit role `identity:service`. See [manifests.md](manifests.md).
 
@@ -120,6 +124,16 @@ The endpoints `/oauth/token`, `/oauth/revoke`, and `/oauth/userinfo` answer CORS
 The only accepted audience of a client assertion is the value of `IDENTITY_ISSUER`. See [tokens.md](tokens.md).
 
 At each start, under a database lock, the service writes each client of the file with the source `config`. A client with the source `config` that is not in the file is set to `disabled`. A client with the source `api` is not changed. If the file has the ID of an `api` client, the service ignores the file entry and writes a `warn` log record.
+
+## Upgrade to the event outbox
+
+An install of identity `v0.9.1` or older must do these steps before the update:
+
+1. Set `IDENTITY_EVENTS__URL` for the service. The service does not start without it. The subcommands (`setup-link`, `unlock-login`, `set-idp-secret`, `reset-mfa`) do not use the events service and do not need it. The subcommand `reset-mfa` writes the event rows to the database. The relay of the running service publishes them.
+2. Give the Valkey user of the service the write selector of the event stream: `(~events.stream:identity +xadd +xtrim)`. The provisioner of `constellation-deploy` gives it already. Without them, the event relay cannot publish and the event outbox grows.
+3. Make sure that the events service runs, or starts later. The service does not wait for the events service at the start. It registers its event types in the background and retries.
+
+The service runs the migrations of the event outbox (`platform_outbox`) at the start. It adds no table of its own.
 
 ## Signing key rotation
 

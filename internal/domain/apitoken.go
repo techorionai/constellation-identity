@@ -108,3 +108,19 @@ func EffectiveAPIScopes(stored, granted []string, callerApp string) []string {
 	}
 	return out
 }
+
+// RevokedAPIToken is an API token that a revoke changed from active to revoked.
+type RevokedAPIToken struct {
+	ID     string
+	UserID string
+}
+
+// The reasons of the event identity.api_token.revoked. The values are the enum
+// ApiTokenRevokedReason of the contract.
+const (
+	RevokeReasonUser               = "user"
+	RevokeReasonAdmin              = "admin"
+	RevokeReasonUserDisabled       = "user_disabled"
+	RevokeReasonLoginMethodRemoved = "login_method_removed"
+	RevokeReasonIdentityLinkGone   = "identity_link_removed"
+)

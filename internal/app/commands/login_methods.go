@@ -52,10 +52,11 @@ func (m *MFA) revokeAPITokens(ctx context.Context, userID, method string) error 
 	if m.d.APITokens == nil {
 		return nil
 	}
-	if _, err := m.d.APITokens.RevokeWithMethod(ctx, userID, method, m.now()); err != nil {
+	revoked, err := m.d.APITokens.RevokeWithMethod(ctx, userID, method, m.now())
+	if err != nil {
 		return fmt.Errorf("revoke the API tokens: %w", err)
 	}
-	return nil
+	return writeTokenRevoked(ctx, m.d.TokenEvents, domain.RevokeReasonLoginMethodRemoved, revoked...)
 }
 
 // checkFedLink checks, in the transaction that starts the session, that the user

@@ -36,7 +36,7 @@ func newPasskeyEnv(t *testing.T) *passkeyEnv {
 // buildPasskeys makes the MFA use cases with the passkey ports.
 func (p *passkeyEnv) buildPasskeys(t *testing.T, on bool) {
 	t.Helper()
-	cmd, err := commands.NewMFA(commands.MFADeps{
+	cmd, err := commands.NewMFA(commands.MFADeps{TokenEvents: &mock.TokenEvents{},
 		Users: p.users, UserRoles: p.roles, Sessions: p.sessions, MFA: p.mfa, TOTP: p.totp, Sealer: mock.Sealer{},
 		Passkeys: p.keys, WebAuthn: p.wa, Ceremonies: p.ceremonies, PasskeysOn: on,
 		Pending: p.pending, Setups: p.setups, Failures: p.failures, Limiter: p.limiter, Events: p.events, Audit: p.events, Tx: mock.Tx{},

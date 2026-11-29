@@ -224,7 +224,7 @@ func TestIssue13_U10_CreateAPIToken(t *testing.T) {
 	e := newTokenEnv()
 	rl := &mock.RateLimiter{Deny: true}
 	build := func(l ratelimit.Limiter) *commands.APITokens {
-		return commands.NewAPITokens(commands.APITokensDeps{
+		return commands.NewAPITokens(commands.APITokensDeps{TokenEvents: &mock.TokenEvents{},
 			Tokens: e.api, Users: e.users, UserRoles: e.roles, Tx: mock.Tx{}, Audit: &mock.Events{}, Log: e.logger(), Now: e.clock, RateLimits: newLimits(t, l),
 			Settings: commands.APITokenSettings{DefaultTTLDays: 90, MaxTTLDays: 365, MaxPerUser: e.max},
 		})
