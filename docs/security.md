@@ -88,6 +88,7 @@ The writer takes the actor only from the authenticated principal of the context.
 | Page with an account session | The user of the session | The user, type `user` | None |
 | `AcceptInvite`, `CompleteSetup`, set password with a one-time link | None | `identity`, type `service` | `invite` or `setup`. The value `password_link` is reserved |
 | Subcommand `reset-mfa` | None | `identity`, type `service` | `cli` |
+| Internal token for the registration of the event types | None | `identity`, type `service` | None. `details.grant` is `internal` |
 | Own manifest publish at the start, sync of the clients file | None | `identity`, type `service` | None |
 
 A page handler puts the user into the context only after it checked the session. The one-time link flows have no session, so `target` gives the user and `details.origin` gives the flow.
@@ -232,9 +233,19 @@ Each trusted proxy must append the address of its peer to `X-Forwarded-For`. It 
 - The service stores the SHA-256 hash of a token (hex), never the token. The create response shows the token one time with `Cache-Control: no-store`. A list never has the token or the hash. No log record, span, or metric has the token, the hash, or the user ID of an introspection.
 - An introspection answer for a token that is not active is the same for each reason, so the caller cannot learn why. An answer for an active token has only the scopes for the app of the caller, never a key of the app `identity`.
 - The service checks the format of a value before it looks it up. A value that is longer than 512 bytes or does not have the format `cpat_` and 43 base64url characters is not active and does not query the database.
-- A revoke or a disable takes effect at the next introspection. A service keeps a result in memory for 60 seconds or less, so a revoked token can work in a service for this time. Revocation events come later.
+- A revoke or a disable takes effect at the next introspection. A service keeps a result in memory for 60 seconds or less, so a revoked token can work in a service for this time. Each revoke also writes the event `identity.api_token.revoked` in the same transaction. A service with the revocation listener of `platform-go` removes the cached result after about one second. The event has the token ID, the user ID, and the reason. It never has the token value or the hash. See `tokens.md`.
 - Create takes the lock of the user row and checks that the user is `active`. A user who is disabled cannot make a token with an access token that is not expired. A disable revokes all tokens of the user. An enable does not restore them.
 - A token cannot have a key of the app `identity`. The limit of the number of rows of a user (10 times `API_TOKEN__MAX_PER_USER`) stops a loop of create and revoke. The buckets `introspect_ip`, `introspect_client`, and `api_token_create` limit the introspection and the create. See "Rate limits".
+
+## The internal token of the identity service
+
+VISION 6.4 says that each service has a client row and a key pair. The identity service is the exception, because it is the token issuer and the root of trust. A client row and a client assertion for itself would need an exception to the rule that refuses `app: identity` for a service client. They would add a private key, a secret file, and a deploy setting with no gain. Instead, the service makes one internal token for the events service with the rules of the token endpoint:
+
+- One audience (`events`) and one scope (`events:event_type:register`). Both are constants. The source refuses each other request.
+- One audit entry `identity:token:issue` for each token, before the token is used. The actor is `identity`, type `service`. If the entry cannot be written, there is no token.
+- The token is in memory only. It never goes to a log, a span, an error text, or a database row. A test checks the log, the audit stream, and the event stream for the token text.
+- The client ID `identity` is reserved. The clients file refuses it, and the admin API cannot make a client with it. So `sub` and `client_id` `identity` are unique in the audit entries of identity and of the events service.
+- The events service needs no change. It accepts the token like each service token.
 
 ## Agents and token exchange
 

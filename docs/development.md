@@ -34,7 +34,13 @@ The integration tests need Docker. They start PostgreSQL and Valkey with testcon
    git -C ../constellation-contracts show vX.Y.Z:services/identity/manifest.json > api/openapi/identity-manifest.json
    ```
 
-4. Run `go generate ./...`. Implement the new operations or the new fields.
+4. Copy the event type registration of the identity service from the same tag:
+
+   ```sh
+   git -C ../constellation-contracts show vX.Y.Z:generated/event-types/identity.event-types.json > api/openapi/identity.event-types.json
+   ```
+
+5. Run `go generate ./...`. Implement the new operations or the new fields.
 
 ## Rotation test values
 
