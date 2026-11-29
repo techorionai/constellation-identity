@@ -100,6 +100,7 @@ func TestI7_Image(t *testing.T) {
 				"IDENTITY_VALKEY__KEY_PREFIX":     "identity",
 				"IDENTITY_SECRETS__MASTER_KEY":    base64.StdEncoding.EncodeToString(masterKey),
 				"IDENTITY_SECRETS__MASTER_KEY_ID": "test",
+				"IDENTITY_EVENTS__URL":            "https://events.invalid",
 			},
 			WaitingFor: wait.ForHTTP("/readyz").WithPort("9090/tcp").WithStartupTimeout(3 * time.Minute),
 		},

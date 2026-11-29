@@ -120,7 +120,7 @@ func (r *APITokens) GetByHash(_ context.Context, hash string) (domain.APITokenWi
 }
 
 // Revoke sets revoked_at.
-func (r *APITokens) Revoke(_ context.Context, id, owner string, now time.Time) (bool, error) {
+func (r *APITokens) Revoke(_ context.Context, id, owner string, now time.Time) (bool, *domain.RevokedAPIToken, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for h, t := range r.Rows {
@@ -128,42 +128,44 @@ func (r *APITokens) Revoke(_ context.Context, id, owner string, now time.Time) (
 			if t.RevokedAt == nil {
 				t.RevokedAt = &now
 				r.Rows[h] = t
+				return true, &domain.RevokedAPIToken{ID: t.ID, UserID: t.UserID}, nil
 			}
-			return true, nil
+			return true, nil, nil
 		}
 	}
-	return false, nil
+	return false, nil, nil
 }
 
 // RevokeWithMethod revokes the active tokens of a user that have the method in
-// amr. A token that is revoked already keeps its revoked_at.
-func (r *APITokens) RevokeWithMethod(_ context.Context, userID, method string, now time.Time) (int, error) {
+// amr. A token that is revoked already keeps its revoked_at. A token that
+// expired does not change.
+func (r *APITokens) RevokeWithMethod(_ context.Context, userID, method string, now time.Time) ([]domain.RevokedAPIToken, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	n := 0
+	var out []domain.RevokedAPIToken
 	for h, t := range r.Rows {
-		if t.UserID == userID && t.RevokedAt == nil && slices.Contains(t.AMR, method) {
+		if t.UserID == userID && t.RevokedAt == nil && t.ExpiresAt.After(now) && slices.Contains(t.AMR, method) {
 			t.RevokedAt = &now
 			r.Rows[h] = t
-			n++
+			out = append(out, domain.RevokedAPIToken{ID: t.ID, UserID: t.UserID})
 		}
 	}
-	return n, nil
+	return out, nil
 }
 
 // RevokeAllOfUser revokes the active tokens of a user.
-func (r *APITokens) RevokeAllOfUser(_ context.Context, userID string, now time.Time) (int, error) {
+func (r *APITokens) RevokeAllOfUser(_ context.Context, userID string, now time.Time) ([]domain.RevokedAPIToken, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	n := 0
+	var out []domain.RevokedAPIToken
 	for h, t := range r.Rows {
 		if t.UserID == userID && t.RevokedAt == nil && t.ExpiresAt.After(now) {
 			t.RevokedAt = &now
 			r.Rows[h] = t
-			n++
+			out = append(out, domain.RevokedAPIToken{ID: t.ID, UserID: t.UserID})
 		}
 	}
-	return n, nil
+	return out, nil
 }
 
 // TouchLastUsed sets last_used_at.

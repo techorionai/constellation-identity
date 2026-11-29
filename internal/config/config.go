@@ -14,6 +14,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/techorionai/constellation-platform-go/clients/events"
 	clientpg "github.com/techorionai/constellation-platform-go/clients/postgres"
 	clientvk "github.com/techorionai/constellation-platform-go/clients/valkey"
 	platformconfig "github.com/techorionai/constellation-platform-go/config"
@@ -200,6 +201,10 @@ type Retention struct {
 	// the audit stream. The default period is 7 days.
 	AuditOutbox retention.Config `envPrefix:"AUDIT_OUTBOX__"`
 	AuditStream retention.Config `envPrefix:"AUDIT_STREAM__"`
+	// Outbox and EventStream are the jobs of the event outbox table and of the
+	// event stream. The default period is 72 hours.
+	Outbox      retention.Config `envPrefix:"OUTBOX__"`
+	EventStream retention.Config `envPrefix:"EVENT_STREAM__"`
 }
 
 // Limits of the OIDC settings.
@@ -237,6 +242,11 @@ type APIToken struct {
 // delete expired tokens and sessions.
 const DefaultRetentionPeriod = 7 * 24 * time.Hour
 
+// DefaultEventRetentionPeriod is the default age after which the retention jobs
+// delete the published rows of the event outbox and the old entries of the
+// event stream.
+const DefaultEventRetentionPeriod = 72 * time.Hour
+
 // Keys is the config of the signing key lifecycle.
 type Keys struct {
 	RotationPeriod time.Duration `env:"ROTATION_PERIOD" envDefault:"2160h"`
@@ -267,6 +277,9 @@ type Config struct {
 	APIToken    APIToken        `envPrefix:"API_TOKEN__"`
 	RateLimit   RateLimit       `envPrefix:"RATE_LIMIT__"`
 	ClientsFile string          `env:"CLIENTS_FILE"`
+	// Events is the client of the events service. The service registers its
+	// event types with it. The URL is required and has no default.
+	Events events.Config `envPrefix:"EVENTS__"`
 }
 
 // Load reads the environment and checks the values.
@@ -362,6 +375,13 @@ func (c Config) validateUsers() []error {
 	if err := c.Retention.AuditStream.Validate(); err != nil {
 		bad("RETENTION__AUDIT_STREAM__*", err.Error())
 	}
+	if err := c.Retention.Outbox.Validate(); err != nil {
+		bad("RETENTION__OUTBOX__*", err.Error())
+	}
+	if err := c.Retention.EventStream.Validate(); err != nil {
+		bad("RETENTION__EVENT_STREAM__*", err.Error())
+	}
+	errs = append(errs, c.validateEvents()...)
 	if c.APIToken.MaxTTLDays < maxAPITokenTTLDaysMin || c.APIToken.MaxTTLDays > MaxAPITokenTTLDays {
 		bad("API_TOKEN__MAX_TTL_DAYS", fmt.Sprintf("must be from %d to %d", maxAPITokenTTLDaysMin, MaxAPITokenTTLDays))
 	}
@@ -477,4 +497,23 @@ func ValidateIssuer(s string) error {
 	default:
 		return errors.New("must use https")
 	}
+}
+
+// validateEvents checks the settings of the events client. The URL must be an
+// https URL, or an http URL with IDENTITY_EVENTS__ALLOW_INSECURE_HTTP.
+func (c Config) validateEvents() []error {
+	var errs []error
+	u, err := url.Parse(c.Events.URL)
+	switch {
+	case c.Events.URL == "":
+		errs = append(errs, fmt.Errorf("%sEVENTS__URL is required", Prefix))
+	case err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https"):
+		errs = append(errs, fmt.Errorf("%sEVENTS__URL is not a valid http or https URL", Prefix))
+	case u.Scheme == "http" && !c.Events.AllowInsecureHTTP:
+		errs = append(errs, fmt.Errorf("%sEVENTS__URL must use https. Set %sEVENTS__ALLOW_INSECURE_HTTP only for local use", Prefix, Prefix))
+	}
+	if c.Events.Timeout <= 0 {
+		errs = append(errs, fmt.Errorf("%sEVENTS__TIMEOUT must be more than 0", Prefix))
+	}
+	return errs
 }

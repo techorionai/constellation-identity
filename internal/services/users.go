@@ -181,7 +181,7 @@ func (a *App) buildUsers(o options) (*userStack, error) {
 		Users: userRepo, UserRoles: roles, Sessions: sessionRepo, MFA: mfaRepo, TOTP: adaptertotp.New(), Hasher: hasher,
 		Sealer: adaptersecrets.NewSealer(a.ring), Pending: mfaFlow.Pending(), Setups: mfaFlow.Setups(),
 		Passkeys: passkeyRepo, WebAuthn: webauthnService, Ceremonies: mfaFlow.Ceremonies(), PasskeysOn: passkeysOn,
-		Links: linkRepo, APITokens: apiTokenRepo, ProviderOn: providerOn,
+		Links: linkRepo, APITokens: apiTokenRepo, TokenEvents: a.tokenEvents, ProviderOn: providerOn,
 		Failures: mfaFlow.FailureCounter(), Limiter: limiter, Events: notices, Audit: auditW, Tx: tx,
 		Policy: policy, RequireMFAForAdmins: cfg.MFA.RequireForAdmins, Issuer: cfg.MFA.TOTPIssuer,
 		MaxFailures: int64(cfg.MFA.MaxFailuresPerUser), FailureWindow: cfg.MFA.FailureWindow, Log: log, Now: clock,
@@ -193,11 +193,11 @@ func (a *App) buildUsers(o options) (*userStack, error) {
 	st.admin = commands.NewAdmin(commands.AdminDeps{
 		Users: userRepo, UserRoles: roles, Sessions: sessionRepo, Clients: clientRepo,
 		ClientRoles: postgres.NewClientRoles(pool), Agents: postgres.NewAgents(pool), AgentRoles: postgres.NewAgentRoles(pool), Manifests: postgres.NewManifests(pool), Tokens: tokens,
-		Refresh: refreshRepo, APITokens: apiTokenRepo, Lock: postgres.NewAdminLock(pool), Tx: tx, Audit: auditW, Log: log, Now: clock,
+		Refresh: refreshRepo, APITokens: apiTokenRepo, TokenEvents: a.tokenEvents, Lock: postgres.NewAdminLock(pool), Tx: tx, Audit: auditW, Log: log, Now: clock,
 		MFA: mfaRepo, Links: linkRepo, PasskeysOn: passkeysOn, ProviderOn: providerOn,
 	})
 	st.identityLinks = commands.NewIdentityLinks(commands.IdentityLinksDeps{
-		Users: userRepo, Links: linkRepo, Sessions: sessionRepo, APITokens: apiTokenRepo, MFA: mfaRepo, Events: notices, Audit: auditW, Tx: tx,
+		Users: userRepo, Links: linkRepo, Sessions: sessionRepo, APITokens: apiTokenRepo, TokenEvents: a.tokenEvents, MFA: mfaRepo, Events: notices, Audit: auditW, Tx: tx,
 		PasskeysOn: passkeysOn, ProviderOn: providerOn, Log: log, Now: clock,
 	})
 	idpCmd, err := commands.NewIdp(commands.IdpDeps{
@@ -213,7 +213,7 @@ func (a *App) buildUsers(o options) (*userStack, error) {
 	setPassword := commands.NewSetPassword(commands.SetPasswordDeps{Users: userRepo, Hasher: hasher, Tx: tx, Events: notices, Audit: auditW, Log: log, Now: clock})
 	st.apiTokenRepo, st.userRoles = apiTokenRepo, roles
 	st.apiTokens = commands.NewAPITokens(commands.APITokensDeps{
-		Tokens: apiTokenRepo, Users: userRepo, UserRoles: roles, Tx: tx, Audit: auditW, Log: log, Now: clock, RateLimits: a.limits,
+		Tokens: apiTokenRepo, Users: userRepo, UserRoles: roles, Tx: tx, Audit: auditW, TokenEvents: a.tokenEvents, Log: log, Now: clock, RateLimits: a.limits,
 		Settings: commands.APITokenSettings{
 			DefaultTTLDays: cfg.APIToken.DefaultTTLDays, MaxTTLDays: cfg.APIToken.MaxTTLDays, MaxPerUser: cfg.APIToken.MaxPerUser,
 		},
@@ -272,6 +272,10 @@ func (a *App) buildUsers(o options) (*userStack, error) {
 	if err != nil {
 		return nil, err
 	}
+	eventJobs, err := eventRetentionJobs(pool, a.kv, cfg.Retention.Outbox, cfg.Retention.EventStream)
+	if err != nil {
+		return nil, err
+	}
 	jobs := []retention.Job{
 		{Name: "one_time_tokens", Config: cfg.Retention.Tokens, DefaultPeriod: config.DefaultRetentionPeriod, Purger: postgres.NewTokenPurger(pool)},
 		{Name: "sessions", Config: cfg.Retention.Sessions, DefaultPeriod: config.DefaultRetentionPeriod, Purger: postgres.NewSessionPurger(pool)},
@@ -279,7 +283,7 @@ func (a *App) buildUsers(o options) (*userStack, error) {
 		{Name: "refresh_token_families", Config: cfg.Retention.RefreshTokenFamilies, DefaultPeriod: config.DefaultRetentionPeriod, Purger: postgres.NewRefreshFamilyPurger(pool)},
 		{Name: "api_tokens", Config: cfg.Retention.APITokens, DefaultPeriod: config.DefaultRetentionPeriod, Purger: postgres.NewAPITokenPurger(pool)},
 	}
-	st.retention, err = retention.NewRunner(locker, append(jobs, auditJobs...), retention.RunnerOptions{After: o.retentionAfter})
+	st.retention, err = retention.NewRunner(locker, append(append(jobs, auditJobs...), eventJobs...), retention.RunnerOptions{After: o.retentionAfter})
 	if err != nil {
 		return nil, fmt.Errorf("make the retention runner: %w", err)
 	}
@@ -453,11 +457,23 @@ func ResetMFA(ctx context.Context, cfg config.Config, email string, log *slog.Lo
 	if err != nil {
 		return err
 	}
+	// The subcommand writes the event rows of the revoked API tokens to the event
+	// outbox, in the transaction of the revoke. It runs no relay. The relay of
+	// the running service publishes the rows. The actor of the events is the
+	// identity service.
+	eventReg, err := loadEventTypes()
+	if err != nil {
+		return err
+	}
+	tokenEvents, err := newEventWriter(db.Pool, eventReg, tx, nil)
+	if err != nil {
+		return err
+	}
 	providers := cfg.IDP.Providers()
 	cmd, err := commands.NewMFA(commands.MFADeps{
 		Users: userRepo, Sessions: postgres.NewSessions(db.Pool), MFA: postgres.NewMFA(db.Pool),
 		Passkeys: postgres.NewPasskeys(db.Pool), Links: postgres.NewIdentityLinks(db.Pool),
-		APITokens:  postgres.NewAPITokens(db.Pool),
+		APITokens: postgres.NewAPITokens(db.Pool), TokenEvents: tokenEvents,
 		ProviderOn: func(p string) bool { return slices.Contains(providers, p) },
 		Events:     adaptersecuritynotices.NewLogOnly(log), Audit: cliAudit, Tx: tx, Log: log,
 	})

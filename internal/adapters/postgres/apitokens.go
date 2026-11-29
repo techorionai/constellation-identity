@@ -123,44 +123,71 @@ func (r *APITokens) GetByHash(ctx context.Context, hash string) (domain.APIToken
 }
 
 // Revoke sets revoked_at of a token. A token that is revoked already is found
-// and does not change.
-func (r *APITokens) Revoke(ctx context.Context, id, owner string, now time.Time) (bool, error) {
+// and does not change. The result has the token only if this call changed it.
+func (r *APITokens) Revoke(ctx context.Context, id, owner string, now time.Time) (bool, *domain.RevokedAPIToken, error) {
 	query := `WITH t AS (SELECT id FROM api_tokens WHERE id = $1`
 	args := []any{id, now}
 	if owner != "" {
 		query += ` AND user_id = $3`
 		args = append(args, owner)
 	}
-	query += `), u AS (UPDATE api_tokens SET revoked_at = $2 WHERE id IN (SELECT id FROM t) AND revoked_at IS NULL)
-		SELECT count(*) FROM t`
-	var n int
-	if err := clientspg.Conn(ctx, r.pool).QueryRow(ctx, query, args...).Scan(&n); err != nil {
-		return false, fmt.Errorf("revoke api token: %w", err)
+	query += `), u AS (UPDATE api_tokens SET revoked_at = $2 WHERE id IN (SELECT id FROM t) AND revoked_at IS NULL
+		RETURNING id::text, user_id::text)
+		SELECT (SELECT count(*) FROM t), (SELECT id FROM u), (SELECT user_id FROM u)`
+	var (
+		n        int
+		tid, uid *string
+	)
+	if err := clientspg.Conn(ctx, r.pool).QueryRow(ctx, query, args...).Scan(&n, &tid, &uid); err != nil {
+		return false, nil, fmt.Errorf("revoke api token: %w", err)
 	}
-	return n == 1, nil
+	if tid == nil || uid == nil {
+		return n == 1, nil, nil
+	}
+	return true, &domain.RevokedAPIToken{ID: *tid, UserID: *uid}, nil
 }
 
 // RevokeAllOfUser revokes the active tokens of a user.
-func (r *APITokens) RevokeAllOfUser(ctx context.Context, userID string, now time.Time) (int, error) {
-	tag, err := clientspg.Conn(ctx, r.pool).Exec(ctx, `
+func (r *APITokens) RevokeAllOfUser(ctx context.Context, userID string, now time.Time) ([]domain.RevokedAPIToken, error) {
+	rows, err := clientspg.Conn(ctx, r.pool).Query(ctx, `
 		UPDATE api_tokens SET revoked_at = $2
-		WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > $2`, userID, now)
+		WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > $2
+		RETURNING id::text, user_id::text`, userID, now)
 	if err != nil {
-		return 0, fmt.Errorf("revoke api tokens of user: %w", err)
+		return nil, fmt.Errorf("revoke api tokens of user: %w", err)
 	}
-	return int(tag.RowsAffected()), nil
+	return collectRevoked(rows, "revoke api tokens of user")
 }
 
 // RevokeWithMethod revokes the active tokens of a user that have the method in
-// amr. A token that is revoked already keeps its revoked_at.
-func (r *APITokens) RevokeWithMethod(ctx context.Context, userID, method string, now time.Time) (int, error) {
-	tag, err := clientspg.Conn(ctx, r.pool).Exec(ctx, `
+// amr. A token that is revoked already keeps its revoked_at. A token that
+// expired is not active and does not change.
+func (r *APITokens) RevokeWithMethod(ctx context.Context, userID, method string, now time.Time) ([]domain.RevokedAPIToken, error) {
+	rows, err := clientspg.Conn(ctx, r.pool).Query(ctx, `
 		UPDATE api_tokens SET revoked_at = $3
-		WHERE user_id = $1 AND revoked_at IS NULL AND $2 = ANY(amr)`, userID, method, now)
+		WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > $3 AND $2 = ANY(amr)
+		RETURNING id::text, user_id::text`, userID, method, now)
 	if err != nil {
-		return 0, fmt.Errorf("revoke api tokens with method: %w", err)
+		return nil, fmt.Errorf("revoke api tokens with method: %w", err)
 	}
-	return int(tag.RowsAffected()), nil
+	return collectRevoked(rows, "revoke api tokens with method")
+}
+
+// collectRevoked reads the rows of RETURNING id, user_id and closes them.
+func collectRevoked(rows pgx.Rows, what string) ([]domain.RevokedAPIToken, error) {
+	defer rows.Close()
+	var out []domain.RevokedAPIToken
+	for rows.Next() {
+		var t domain.RevokedAPIToken
+		if err := rows.Scan(&t.ID, &t.UserID); err != nil {
+			return nil, fmt.Errorf("%s: %w", what, err)
+		}
+		out = append(out, t)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("%s: %w", what, err)
+	}
+	return out, nil
 }
 
 // TouchLastUsed sets last_used_at with one conditional UPDATE.

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/techorionai/constellation-platform-go/clients/events"
 	clientpg "github.com/techorionai/constellation-platform-go/clients/postgres"
 	clientvk "github.com/techorionai/constellation-platform-go/clients/valkey"
 	platformconfig "github.com/techorionai/constellation-platform-go/config"
@@ -94,6 +95,10 @@ type settings struct {
 	rateLimiter     ratelimit.Limiter
 	clockedVerifier bool
 	idp             *IdpSettings
+	// events is the test events service of the server.
+	events *EventsService
+	// eventsStatus makes the test events service answer with this status.
+	eventsStatus int
 }
 
 // IdpSettings turn on the upstream login with a test provider.
@@ -119,6 +124,10 @@ func WithIdp(s IdpSettings) Option { return func(o *settings) { o.idp = &s } }
 
 // Option changes a test server.
 type Option func(*settings)
+
+// WithEventsStatus makes the test events service answer each request with the
+// status, for example 503 or 422.
+func WithEventsStatus(status int) Option { return func(s *settings) { s.eventsStatus = status } }
 
 // WithDB uses an existing database, for example for a restart.
 func WithDB(db DB) Option { return func(s *settings) { s.db = &db } }
@@ -202,6 +211,9 @@ type Server struct {
 	DB        DB
 	// Env is the environment that started the server.
 	Env *Env
+	// Events is the test events service that the server registers its event
+	// types with.
+	Events *EventsService
 }
 
 // Start starts a server. It fails the test on an error and stops the server at
@@ -276,6 +288,7 @@ func (e *Env) TryStart(t testing.TB, opts ...Option) (*Server, error) {
 		AdminURL:  "http://" + app.AdminAddr(),
 		DB:        *s.db,
 		Env:       e,
+		Events:    s.events,
 	}
 	t.Cleanup(srv.Stop)
 	return srv, nil
@@ -358,7 +371,7 @@ func (e *Env) buildConfig(t testing.TB, opts []Option) (config.Config, *settings
 	if err != nil {
 		return config.Config{}, nil, err
 	}
-	user, password := e.VK.NewACLUser(t, "identity", containers.ValkeyACLAuditProducer())
+	user, password := e.VK.NewACLUser(t, "identity", containers.ValkeyACLAuditProducer(), containers.ValkeyACLEvents())
 	cfg := config.Config{
 		Issuer: fmt.Sprintf("http://localhost:%d", port),
 		HTTP:   config.HTTP{Addr: fmt.Sprintf("127.0.0.1:%d", port)},
@@ -390,13 +403,21 @@ func (e *Env) buildConfig(t testing.TB, opts []Option) (config.Config, *settings
 			APITokens:            retention.Config{Interval: time.Hour, BatchSize: 1000},
 			AuditOutbox:          retention.Config{Interval: time.Hour, BatchSize: 1000},
 			AuditStream:          retention.Config{Interval: time.Hour, BatchSize: 1000},
+			Outbox:               retention.Config{Interval: time.Hour, BatchSize: 1000},
+			EventStream:          retention.Config{Interval: time.Hour, BatchSize: 1000},
 		},
 		IDP:         config.IDP{Microsoft: config.MicrosoftIDP{Tenant: "organizations"}, HTTPTimeout: 10 * time.Second},
 		APIToken:    config.APIToken{DefaultTTLDays: 90, MaxTTLDays: 365, MaxPerUser: 50},
 		OIDC:        config.OIDC{AuthRequestTTL: 10 * time.Minute, CodeTTL: time.Minute, UserTokenTTL: 15 * time.Minute},
 		RateLimit:   config.RateLimit{Enabled: true},
 		ClientsFile: s.clientsFile,
+		Events:      events.Config{Timeout: 10 * time.Second, AllowInsecureHTTP: true},
 	}
+	// The test events service verifies the tokens of the identity server that
+	// has this issuer.
+	s.events = newEventsService(t, cfg.Issuer)
+	s.events.SetStatus(s.eventsStatus)
+	cfg.Events.URL = s.events.Server.URL
 	if s.idp != nil {
 		if s.idp.Google {
 			cfg.IDP.Google = config.GoogleIDP{ClientID: oidcprovider.GoogleClientID, AllowedDomains: s.idp.AllowedDomains}

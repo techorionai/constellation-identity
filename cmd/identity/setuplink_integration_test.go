@@ -26,6 +26,8 @@ func setEnv(t *testing.T, env *testserver.Env, db testserver.DB) {
 	t.Setenv("IDENTITY_VALKEY__KEY_PREFIX", cfg.Valkey.KeyPrefix)
 	t.Setenv("IDENTITY_SECRETS__MASTER_KEY", string(cfg.Secrets.MasterKey))
 	t.Setenv("IDENTITY_SECRETS__MASTER_KEY_ID", cfg.Secrets.MasterKeyID)
+	t.Setenv("IDENTITY_EVENTS__URL", cfg.Events.URL)
+	t.Setenv("IDENTITY_EVENTS__ALLOW_INSECURE_HTTP", "true")
 }
 
 // I2a and I2b: the subcommand setup-link prints a link to standard output

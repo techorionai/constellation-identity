@@ -392,8 +392,8 @@ func TestIssue16_APITokenRecordsAMR(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if want := map[string]int{"fed": 1, "hwk": 0}[method]; n != want {
-			t.Fatalf("revoked with %s = %d, want %d", method, n, want)
+		if want := map[string]int{"fed": 1, "hwk": 0}[method]; len(n) != want {
+			t.Fatalf("revoked with %s = %d, want %d", method, len(n), want)
 		}
 	}
 	got := rows()

@@ -93,6 +93,7 @@ func TestU8_ClientsFileErrors(t *testing.T) {
 		{"alg HS256", clientYAML("svc", "svc", "", keyYAML("k", jwkYAML(good, ", alg: HS256"))), "keys[0].jwk"},
 		{"use enc", clientYAML("svc", "svc", "", keyYAML("k", jwkYAML(good, ", use: enc"))), "keys[0].jwk"},
 		{"bad id", clientYAML("Bad Id", "svc", "", keyYAML("k", jwkYAML(good, ""))), "field id"},
+		{"reserved id identity", clientYAML("identity", "svc", "", keyYAML("k", jwkYAML(good, ""))), "field id"},
 		{"other type", clientYAML("svc", "svc", "other", keyYAML("k", jwkYAML(good, ""))), "field type"},
 		{"point not on curve", clientYAML("svc", "svc", "", keyYAML("k", "{ kty: EC, crv: P-256, x: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA, y: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA }")), "keys[0].jwk"},
 	}
@@ -125,6 +126,7 @@ func baseEnv(t *testing.T) {
 	t.Setenv("IDENTITY_VALKEY__KEY_PREFIX", "identity")
 	t.Setenv("IDENTITY_SECRETS__MASTER_KEY", "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
 	t.Setenv("IDENTITY_SECRETS__MASTER_KEY_ID", "k1")
+	t.Setenv("IDENTITY_EVENTS__URL", "https://events.example.com")
 }
 
 // U9: each bad value gives an error that names the variable.

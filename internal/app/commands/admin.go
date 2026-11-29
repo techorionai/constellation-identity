@@ -32,6 +32,7 @@ import (
 	"github.com/techorionai/constellation-identity/internal/ports/onetimetokens"
 	"github.com/techorionai/constellation-identity/internal/ports/refreshtokens"
 	"github.com/techorionai/constellation-identity/internal/ports/sessions"
+	"github.com/techorionai/constellation-identity/internal/ports/tokenevents"
 	"github.com/techorionai/constellation-identity/internal/ports/userroles"
 	"github.com/techorionai/constellation-identity/internal/ports/users"
 )
@@ -53,7 +54,10 @@ type AdminDeps struct {
 	Tx          transaction.Transactor
 	// Audit writes the audit entries in the transaction of the change.
 	Audit audit.Writer
-	Log   *slog.Logger
+	// TokenEvents writes the event of each revoked API token in the same
+	// transaction.
+	TokenEvents tokenevents.Writer
+	Log         *slog.Logger
 	// MFA, Links, PasskeysOn, and ProviderOn give the login methods of a user for
 	// the enable rule. A nil repository means that the user has none of that kind.
 	MFA        mfa.Repository
@@ -296,11 +300,14 @@ func (a *Admin) UpdateUser(ctx context.Context, actor, id string, name *string, 
 			if _, err := a.d.Sessions.RevokeAllOfUser(ctx, id, now); err != nil {
 				return err
 			}
-			n, err := a.d.APITokens.RevokeAllOfUser(ctx, id, now)
+			revoked, err := a.d.APITokens.RevokeAllOfUser(ctx, id, now)
 			if err != nil {
 				return err
 			}
-			revokedTokens = n
+			if err := writeTokenRevoked(ctx, a.d.TokenEvents, domain.RevokeReasonUserDisabled, revoked...); err != nil {
+				return err
+			}
+			revokedTokens = len(revoked)
 			if err := a.d.Tokens.DeleteUnusedInvites(ctx, id); err != nil {
 				return err
 			}
@@ -742,6 +749,19 @@ func newClientID() (string, error) {
 	return "cl_" + hex.EncodeToString(b), nil
 }
 
+// newClientID makes the ID of a new client. The ID of the identity service is
+// reserved, so a client never gets it.
+func (a *Admin) newClientID() (string, error) {
+	id, err := newClientID()
+	if err != nil {
+		return "", err
+	}
+	if domain.IsReservedClientID(id) {
+		return "", apperrors.NewUnprocessable("client_id_reserved", "the client ID is reserved")
+	}
+	return id, nil
+}
+
 // CreateClient makes a client with the source api.
 func (a *Admin) CreateClient(ctx context.Context, actor string, in CreateClientInput) (ClientView, error) {
 	name, err := checkClientName(in.Name)
@@ -783,7 +803,7 @@ func (a *Admin) CreateClient(ctx context.Context, actor string, in CreateClientI
 			return ClientView{}, err
 		}
 	}
-	id, err := newClientID()
+	id, err := a.newClientID()
 	if err != nil {
 		return ClientView{}, err
 	}

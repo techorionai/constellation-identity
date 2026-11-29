@@ -74,6 +74,9 @@ func ParseClientsFile(data []byte) ([]domain.ClientConfig, error) {
 		if !domain.ValidClientID(rc.ID) {
 			bad("id", "must match ^[a-z][a-z0-9_-]{0,31}$")
 		}
+		if domain.IsReservedClientID(rc.ID) {
+			bad("id", "%q is reserved for the identity service", rc.ID)
+		}
 		if ids[rc.ID] {
 			bad("id", "is used two times")
 		}

@@ -25,6 +25,7 @@ import (
 	"github.com/techorionai/constellation-identity/internal/ports/secretbox"
 	"github.com/techorionai/constellation-identity/internal/ports/securitynotices"
 	"github.com/techorionai/constellation-identity/internal/ports/sessions"
+	"github.com/techorionai/constellation-identity/internal/ports/tokenevents"
 	"github.com/techorionai/constellation-identity/internal/ports/totp"
 	"github.com/techorionai/constellation-identity/internal/ports/userroles"
 	"github.com/techorionai/constellation-identity/internal/ports/users"
@@ -103,13 +104,16 @@ type MFADeps struct {
 	// Links, APITokens, and ProviderOn are for the rule "last login method" and
 	// for the revocation of the API tokens that a passkey made. A nil Links
 	// means that no user has a link. A nil APITokens revokes no token.
-	Links      identitylinks.Repository
-	APITokens  apitokens.Repository
-	ProviderOn domain.ProviderOn
-	Pending    mfaflow.PendingLogins
-	Setups     mfaflow.SetupSecrets
-	Failures   mfaflow.Failures
-	Limiter    loginlimiter.Limiter
+	Links     identitylinks.Repository
+	APITokens apitokens.Repository
+	// TokenEvents writes the event of each revoked API token in the same
+	// transaction.
+	TokenEvents tokenevents.Writer
+	ProviderOn  domain.ProviderOn
+	Pending     mfaflow.PendingLogins
+	Setups      mfaflow.SetupSecrets
+	Failures    mfaflow.Failures
+	Limiter     loginlimiter.Limiter
 	// Events sends the security notices. Audit writes the audit entries in the
 	// transaction of the change.
 	Events securitynotices.Notices
