@@ -547,7 +547,8 @@ func TestIssue33EventsServiceDownIntegration(t *testing.T) {
 // I10: the events service rejects the registration with a fixed 4xx status.
 // Identity is ready. It writes one error log record with the error code, and it
 // does not send the registration again. A revoke still writes the event. A 403
-// status is a denial. It does not stop the retry (platform-go v0.16.0).
+// status is a denial. It does not stop the retry (`limithttp.Classify`,
+// `platform-go` v0.18.0).
 func TestIssue33RegistrationRejectedIntegration(t *testing.T) {
 	observability()
 	h := &harness{env: testserver.NewEnv(t), ledger: &secretLedger{}, masterKey: testserver.MasterKey(t)}
@@ -605,7 +606,7 @@ func TestIssue33RegistrationRejectedIntegration(t *testing.T) {
 }
 
 // I9: end to end. A service uses the verifier and the revocation listener of
-// platform-go v0.16.0. The next verify after the revoke fails within 3 s, before
+// platform-go v0.18.0. The next verify after the revoke fails within 3 s, before
 // the cache time ends.
 func TestIssue33EndToEndIntegration(t *testing.T) {
 	observability()
