@@ -8,6 +8,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/techorionai/constellation-identity/internal/app/commands"
+	apperrors "github.com/techorionai/constellation-identity/internal/common/errors"
 )
 
 // U11: the healthcheck gives exit code 0 for 200 and 1 for 503.
@@ -151,5 +154,17 @@ func TestIssue37_U3_RevokeAndListArguments(t *testing.T) {
 				t.Fatalf("%v: stderr = %q", in, errOut.String())
 			}
 		}
+	}
+}
+
+// R2: roleErrorText gives the text "the user does not have the role" only for
+// the error of a role that the user does not hold.
+func TestIssue37_R2_RoleErrorText(t *testing.T) {
+	if got := roleErrorText(commands.ErrUserRoleNotHeld); got != "the user does not have the role" {
+		t.Fatalf("held error: %q", got)
+	}
+	other := apperrors.NewNotFound("the user does not exist")
+	if got := roleErrorText(other); got != "the user does not exist" {
+		t.Fatalf("other not found error: %q", got)
 	}
 }

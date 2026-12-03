@@ -82,16 +82,16 @@ func AssignUserRole(ctx context.Context, cfg config.Config, email string, ref do
 }
 
 // RemoveUserRole removes the role from the user with the email. The implicit
-// role identity:user gives ErrRoleImplicit. The audit entry has details.origin cli.
+// role identity:user gives ErrRoleImplicit before the service opens the database. The audit entry has details.origin cli.
 func RemoveUserRole(ctx context.Context, cfg config.Config, email string, ref domain.RoleRef, log *slog.Logger) error {
+	if ref == domain.UserRole {
+		return ErrRoleImplicit
+	}
 	r, err := openRoleAdmin(ctx, cfg, email, log)
 	if err != nil {
 		return err
 	}
 	defer r.close()
-	if ref == domain.UserRole {
-		return ErrRoleImplicit
-	}
 	return r.admin.RemoveUserRole(ctx, AuditApp, r.user.ID, ref, commands.OriginCLI)
 }
 

@@ -139,8 +139,8 @@ func (e *rolesEnv) count(t *testing.T, query string, args ...any) int {
 
 const roleRows = `SELECT count(*) FROM user_roles ur JOIN users u ON u.id = ur.user_id WHERE u.email = $1 AND ur.app = $2 AND ur.role = $3`
 
-// I1 to I9, I12, I13, I15, I16: the role subcommands. I11 is covered by U6 and by the
-// admin API tests of issue 25, which check the entry of UserRoles_assign.
+// I1 to I9, I12, I13, I15, I16: the role subcommands. I11 is in
+// internal/services/issue37_integration_test.go.
 func TestIssue37_RoleSubcommands(t *testing.T) {
 	e := newRolesEnv(t)
 

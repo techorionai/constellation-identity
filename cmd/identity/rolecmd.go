@@ -17,30 +17,42 @@ import (
 	"github.com/techorionai/constellation-identity/internal/services"
 )
 
-// roleSetup checks the arguments, loads the config, and makes the logger and
-// the context of a role subcommand. The ok result is false when the subcommand
-// must stop with the exit code.
-func roleSetup(args []string, want int, usage string, stderr io.Writer) (cfg config.Config, log *slog.Logger, ctx context.Context, stop func(), ref domain.RoleRef, code int, ok bool) {
-	if len(args) != want {
+// roleCmd has the shared state of a role subcommand.
+type roleCmd struct {
+	cfg  config.Config
+	log  *slog.Logger
+	ctx  context.Context
+	stop func()
+	ref  domain.RoleRef
+}
+
+// roleSetup checks the argument count, parses the role in args[1] if the
+// subcommand has 2 arguments, loads the config, and makes the logger and the
+// context. It returns the exit code and a nil roleCmd if the subcommand must
+// stop. The caller must call stop of a non-nil roleCmd.
+func roleSetup(args []string, count int, usage string, stderr io.Writer) (*roleCmd, int) {
+	if len(args) != count {
 		_, _ = fmt.Fprintln(stderr, usage)
-		return cfg, nil, nil, nil, ref, 2, false
+		return nil, 2
 	}
-	if want == 2 {
-		r, err := domain.ParseRoleRef(args[1])
+	rc := &roleCmd{}
+	if count == 2 {
+		ref, err := domain.ParseRoleRef(args[1])
 		if err != nil {
 			_, _ = fmt.Fprintln(stderr, usage)
-			return cfg, nil, nil, nil, ref, 2, false
+			return nil, 2
 		}
-		ref = r
+		rc.ref = ref
 	}
 	cfg, err := config.Load()
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "config error: %v\n", err)
-		return cfg, nil, nil, nil, ref, 1, false
+		return nil, 1
 	}
-	log = slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: cfg.LogLevel}))
-	ctx, stop = signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	return cfg, log, ctx, stop, ref, 0, true
+	rc.cfg = cfg
+	rc.log = slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: cfg.LogLevel}))
+	rc.ctx, rc.stop = signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	return rc, 0
 }
 
 // roleErrorText gives the text of an error of a role subcommand.
@@ -55,7 +67,7 @@ func roleErrorText(err error) string {
 		return "the role is not in a published manifest. Start the service of the app first, then try again."
 	case errors.As(err, &pe) && pe.Code == "last_admin":
 		return "the user is the last active admin"
-	case apperrors.CodeOf(err) == apperrors.NotFound:
+	case errors.Is(err, commands.ErrUserRoleNotHeld):
 		return "the user does not have the role"
 	}
 	return err.Error()

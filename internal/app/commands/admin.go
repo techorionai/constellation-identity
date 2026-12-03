@@ -503,6 +503,10 @@ func (a *Admin) AssignUserRole(ctx context.Context, actor, userID string, ref do
 	return domain.RoleAssignment{Role: ref, Source: domain.AssignmentAPI}, added, nil
 }
 
+// ErrUserRoleNotHeld is the NotFound error of a remove of a role that the user
+// does not hold.
+var ErrUserRoleNotHeld = apperrors.NewNotFound("the user does not have the role")
+
 // RemoveUserRole removes a role from a user. The last active admin cannot
 // lose identity:admin. The origin is empty for the admin API.
 func (a *Admin) RemoveUserRole(ctx context.Context, actor, userID string, ref domain.RoleRef, origin string) error {
@@ -531,7 +535,7 @@ func (a *Admin) RemoveUserRole(ctx context.Context, actor, userID string, ref do
 			return err
 		}
 		if !deleted {
-			return apperrors.NewNotFound("the user does not have the role")
+			return ErrUserRoleNotHeld
 		}
 		if holder {
 			if err := a.checkAdminLeft(ctx); err != nil {
