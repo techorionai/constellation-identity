@@ -87,7 +87,7 @@ The writer takes the actor only from the authenticated principal of the context.
 | Admin API and account API | The token principal | The user, client, or agent of the token | None |
 | Page with an account session | The user of the session | The user, type `user` | None |
 | `AcceptInvite`, `CompleteSetup`, set password with a one-time link | None | `identity`, type `service` | `invite` or `setup`. The value `password_link` is reserved |
-| Subcommand `reset-mfa` | None | `identity`, type `service` | `cli` |
+| Subcommands `reset-mfa`, `assign-role`, and `revoke-role` | None | `identity`, type `service` | `cli` |
 | Internal token for the registration of the event types | None | `identity`, type `service` | None. `details.grant` is `internal` |
 | Own manifest publish at the start, sync of the clients file | None | `identity`, type `service` | None |
 
@@ -142,7 +142,7 @@ Actor of each flow:
 | Flow | Actor | `details.origin` |
 | ---- | ----- | ---------------- |
 | Automatic key action (ticker, startup) | `identity` (`service`) | None |
-| Operator command (`rotate-signing-keys --force`, `unlock-login`, `setup-link`, `set-idp-secret`) | `identity` (`service`) | `cli` |
+| Operator command (`rotate-signing-keys --force`, `unlock-login`, `setup-link`, `set-idp-secret`, `assign-role`, `revoke-role`) | `identity` (`service`) | `cli` |
 | Token issue after the client authentication | The client (`service`) or, for a token exchange with an agent, the agent (`agent`) | None |
 | Token request with `invalid_client` | `identity` (`service`) | None |
 | Login success | The user (`user`) | None |
@@ -319,3 +319,8 @@ A user can log in with a Google account or a Microsoft work account. The service
 ## Not in this version
 
 Password reset by email needs R12. The audit entries of logins, token issue, signing keys, and operator commands are in [Signing keys, tokens, logins, and operator commands](#signing-keys-tokens-logins-and-operator-commands). Other providers, a generic OIDC provider setting, and Microsoft personal accounts are not in this version.
+
+## Operator role commands
+
+- The subcommands `assign-role` and `revoke-role` use the same use cases as `UserRoles_assign` and `UserRoles_remove`. Their audit entries have `details.origin` `cli` and the actor `identity`.
+- A person who can run the subcommands has container access and database access. This access is equal to full admin access. The subcommand `assign-role` can give any role of a published manifest, also `identity:admin`.

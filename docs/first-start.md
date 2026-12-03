@@ -60,4 +60,10 @@ The service can log users in with a Google account or a Microsoft work account. 
 
 ## Next step
 
-Log in at `<IDENTITY_ISSUER>/login`. The admin API for users and invites comes with a later issue. Until then, only code inside the process can call the use cases `CreateUser` and `CreateInvite`.
+Log in at `<IDENTITY_ISSUER>/login`. The first admin has only the role `identity:admin`. To give a role of another app, publish its manifest first. An app publishes it when the app starts. Then run this command:
+
+```sh
+identity assign-role <email> <app>:<role>
+```
+
+Then log in again in the app, because a refresh does not add the new role to a token. Use `identity list-roles <email>` to see the roles and `identity revoke-role <email> <app>:<role>` to remove one. See [configuration.md](configuration.md) for the details.

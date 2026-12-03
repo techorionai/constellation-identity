@@ -108,7 +108,7 @@ func TestIssue25_U2_Entries(t *testing.T) {
 		u := newU25()
 		ref := roleMailUser
 		for range 2 {
-			if _, err := u.admin.AssignUserRole(ctx, "actor", "a", ref); err != nil {
+			if _, _, err := u.admin.AssignUserRole(ctx, "actor", "a", ref, ""); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -119,7 +119,7 @@ func TestIssue25_U2_Entries(t *testing.T) {
 	})
 	t.Run("RemoveUserRole", func(t *testing.T) {
 		u := newU25()
-		if err := u.admin.RemoveUserRole(ctx, "actor", "a", domain.AdminRole); err != nil {
+		if err := u.admin.RemoveUserRole(ctx, "actor", "a", domain.AdminRole, ""); err != nil {
 			t.Fatal(err)
 		}
 		a := u.only(t, commands.ActionUserRoleRemove, "user", "a")
@@ -174,7 +174,7 @@ func TestIssue25_U3_WriterError(t *testing.T) {
 	name := "New name"
 	cases := map[string]func() error{
 		"UpdateUser":     func() error { _, err := u.admin.UpdateUser(ctx, "actor", "a", &name, nil); return err },
-		"RemoveUserRole": func() error { return u.admin.RemoveUserRole(ctx, "actor", "a", domain.AdminRole) },
+		"RemoveUserRole": func() error { return u.admin.RemoveUserRole(ctx, "actor", "a", domain.AdminRole, "") },
 		"RevokeAll":      func() error { return u.admin.RevokeUserSessions(ctx, "actor", "a") },
 		"CreateUser": func() error {
 			d := u.invites()
@@ -204,7 +204,7 @@ func TestIssue25_U4_NoSecretInDetails(t *testing.T) {
 	u := newU25()
 	name := "Zed Name"
 	_, _ = u.admin.UpdateUser(ctx, "actor", "a", &name, nil)
-	_ = u.admin.RemoveUserRole(ctx, "actor", "a", domain.AdminRole)
+	_ = u.admin.RemoveUserRole(ctx, "actor", "a", domain.AdminRole, "")
 	d := u.invites()
 	d.Audit = u.ev
 	_, _ = commands.NewCreateUser(d).Execute(ctx, commands.CreateUser{Email: "new@example.com", Name: "New"})
@@ -332,4 +332,58 @@ func TestIssue25_R12_UpdateChangedFields(t *testing.T) {
 	if len(ev.Audits) != 1 || fmt.Sprint(ev.Audits[0].Details["fields"]) != "[enabled]" {
 		t.Fatalf("audits = %+v", ev.Audits)
 	}
+}
+
+// Issue 37: U4 to U8. The origin input of the role use cases.
+func TestIssue37_RoleOrigin(t *testing.T) {
+	ref := roleMailUser
+	t.Run("U4_assign_with_origin", func(t *testing.T) {
+		u := newU25()
+		_, added, err := u.admin.AssignUserRole(ctx, "identity", "a", ref, commands.OriginCLI)
+		if err != nil || !added {
+			t.Fatalf("added = %v, err = %v", added, err)
+		}
+		a := u.only(t, commands.ActionUserRoleAssign, "user", "a")
+		if a.Details["role"] != ref.String() || a.Details["origin"] != commands.OriginCLI {
+			t.Fatalf("details = %v", a.Details)
+		}
+	})
+	t.Run("U5_assign_existing_row", func(t *testing.T) {
+		u := newU25()
+		if _, _, err := u.admin.AssignUserRole(ctx, "identity", "a", ref, commands.OriginCLI); err != nil {
+			t.Fatal(err)
+		}
+		u.ev.Audits = nil
+		_, added, err := u.admin.AssignUserRole(ctx, "identity", "a", ref, commands.OriginCLI)
+		if err != nil || added || len(u.ev.Audits) != 0 {
+			t.Fatalf("added = %v, err = %v, audits = %+v", added, err, u.ev.Audits)
+		}
+	})
+	t.Run("U6_assign_without_origin", func(t *testing.T) {
+		u := newU25()
+		if _, _, err := u.admin.AssignUserRole(ctx, "actor", "a", ref, ""); err != nil {
+			t.Fatal(err)
+		}
+		a := u.only(t, commands.ActionUserRoleAssign, "user", "a")
+		if len(a.Details) != 1 || a.Details["role"] != ref.String() {
+			t.Fatalf("details = %v", a.Details)
+		}
+	})
+	t.Run("U7_remove_with_origin", func(t *testing.T) {
+		u := newU25()
+		if err := u.admin.RemoveUserRole(ctx, "identity", "b", domain.RoleRef{App: "ops", Role: "root"}, commands.OriginCLI); err != nil {
+			t.Fatal(err)
+		}
+		a := u.only(t, commands.ActionUserRoleRemove, "user", "b")
+		if a.Details["origin"] != commands.OriginCLI {
+			t.Fatalf("details = %v", a.Details)
+		}
+	})
+	t.Run("U8_assign_implicit_role", func(t *testing.T) {
+		u := newU25()
+		_, added, err := u.admin.AssignUserRole(ctx, "identity", "a", domain.UserRole, commands.OriginCLI)
+		if err != nil || added || len(u.ev.Audits) != 0 {
+			t.Fatalf("added = %v, err = %v, audits = %+v", added, err, u.ev.Audits)
+		}
+	})
 }

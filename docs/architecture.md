@@ -5,7 +5,7 @@ The service follows the hexagonal architecture guide of the planner repository. 
 ## Layout
 
 ```txt
-cmd/identity/main.go            Starts the service. Subcommands "healthcheck", "rotate-signing-keys", "setup-link", "unlock-login", "reset-mfa", and "set-idp-secret".
+cmd/identity/main.go            Starts the service. Subcommands "healthcheck", "rotate-signing-keys", "setup-link", "unlock-login", "reset-mfa", "set-idp-secret", "assign-role", "revoke-role", and "list-roles".
 api/openapi/                    Constellation.Identity.openapi.yaml, identity-manifest.json, CONTRACTS_VERSION
 internal/domain/                Pure types and rules (signing keys, clients, manifests, roles, assertions, scopes)
 internal/ports/<port>/          Interfaces

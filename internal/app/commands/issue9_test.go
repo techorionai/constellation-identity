@@ -498,14 +498,14 @@ func TestIssue9_U17_ListUserRoles(t *testing.T) {
 func TestIssue9_U18_AssignRemoveImplicit(t *testing.T) {
 	e := newTokenEnv()
 	a := adminWithRoles(e)
-	got, err := a.AssignUserRole(ctx, user1, user2, domain.UserRole)
+	got, _, err := a.AssignUserRole(ctx, user1, user2, domain.UserRole, "")
 	if err != nil || got.Role != domain.UserRole || got.Source != domain.AssignmentConfig {
 		t.Fatalf("assign: %+v, %v", got, err)
 	}
 	if len(e.roles.Rows[user2]) != 0 {
 		t.Fatalf("assign wrote a row: %v", e.roles.Rows[user2])
 	}
-	if err := a.RemoveUserRole(ctx, user1, user2, domain.UserRole); err != nil {
+	if err := a.RemoveUserRole(ctx, user1, user2, domain.UserRole, ""); err != nil {
 		t.Fatalf("remove: %v", err)
 	}
 	p, _ := a.ListUserRoles(ctx, user2, commands.ListPage{})
@@ -513,10 +513,10 @@ func TestIssue9_U18_AssignRemoveImplicit(t *testing.T) {
 		t.Fatalf("list = %v", rolesOf(p.Items))
 	}
 	// The user must exist.
-	if _, err := a.AssignUserRole(ctx, user1, "99999999-9999-4999-8999-999999999999", domain.UserRole); apperrors.CodeOf(err) != apperrors.NotFound {
+	if _, _, err := a.AssignUserRole(ctx, user1, "99999999-9999-4999-8999-999999999999", domain.UserRole, ""); apperrors.CodeOf(err) != apperrors.NotFound {
 		t.Fatalf("assign to an unknown user: %v", err)
 	}
-	if err := a.RemoveUserRole(ctx, user1, "99999999-9999-4999-8999-999999999999", domain.UserRole); apperrors.CodeOf(err) != apperrors.NotFound {
+	if err := a.RemoveUserRole(ctx, user1, "99999999-9999-4999-8999-999999999999", domain.UserRole, ""); apperrors.CodeOf(err) != apperrors.NotFound {
 		t.Fatalf("remove from an unknown user: %v", err)
 	}
 }
