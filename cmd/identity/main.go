@@ -9,6 +9,9 @@
 //	identity unlock-login <email>         Remove the login lock of one email.
 //	identity reset-mfa <email>            Remove the second factors of one user.
 //	identity set-idp-secret <provider>    Store the client secret of an upstream provider (stdin).
+//	identity assign-role <email> <app>:<role>  Give a role to a user.
+//	identity revoke-role <email> <app>:<role>  Remove a role from a user.
+//	identity list-roles <email>           List the roles of a user.
 package main
 
 import (
@@ -53,6 +56,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runUnlockLogin(args[1:], stdout, stderr)
 	case "reset-mfa":
 		return runResetMFA(args[1:], stdout, stderr)
+	case "assign-role":
+		return runAssignRole(args[1:], stdout, stderr)
+	case "revoke-role":
+		return runRevokeRole(args[1:], stdout, stderr)
+	case "list-roles":
+		return runListRoles(args[1:], stdout, stderr)
 	case "set-idp-secret":
 		return runSetIdpSecret(args[1:], stdout, stderr)
 	default:
