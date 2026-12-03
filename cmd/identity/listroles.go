@@ -18,7 +18,7 @@ func runListRoles(args []string, stdout, stderr io.Writer) int {
 		return code
 	}
 	defer rc.stop()
-	items, err := services.ListUserRoles(rc.ctx, rc.cfg, args[0], rc.log)
+	items, err := services.ListUserRoles(rc.ctx, rc.cfg, rc.email, rc.log)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "list roles failed: %s\n", roleErrorText(err))
 		return 1

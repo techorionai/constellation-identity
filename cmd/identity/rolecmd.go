@@ -19,11 +19,12 @@ import (
 
 // roleCmd has the shared state of a role subcommand.
 type roleCmd struct {
-	cfg  config.Config
-	log  *slog.Logger
-	ctx  context.Context
-	stop func()
-	ref  domain.RoleRef
+	email string
+	cfg   config.Config
+	log   *slog.Logger
+	ctx   context.Context
+	stop  func()
+	ref   domain.RoleRef
 }
 
 // roleSetup checks the argument count, parses the role in args[1] if the
@@ -35,7 +36,7 @@ func roleSetup(args []string, count int, usage string, stderr io.Writer) (*roleC
 		_, _ = fmt.Fprintln(stderr, usage)
 		return nil, 2
 	}
-	rc := &roleCmd{}
+	rc := &roleCmd{email: args[0]}
 	if count == 2 {
 		ref, err := domain.ParseRoleRef(args[1])
 		if err != nil {

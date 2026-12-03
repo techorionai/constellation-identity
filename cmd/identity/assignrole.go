@@ -19,7 +19,7 @@ func runAssignRole(args []string, stdout, stderr io.Writer) int {
 		return code
 	}
 	defer rc.stop()
-	status, added, err := services.AssignUserRole(rc.ctx, rc.cfg, args[0], rc.ref, rc.log)
+	status, added, err := services.AssignUserRole(rc.ctx, rc.cfg, rc.email, rc.ref, rc.log)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "assign role failed: %s\n", roleErrorText(err))
 		return 1

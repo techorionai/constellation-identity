@@ -18,7 +18,7 @@ func runRevokeRole(args []string, stdout, stderr io.Writer) int {
 		return code
 	}
 	defer rc.stop()
-	if err := services.RemoveUserRole(rc.ctx, rc.cfg, args[0], rc.ref, rc.log); err != nil {
+	if err := services.RemoveUserRole(rc.ctx, rc.cfg, rc.email, rc.ref, rc.log); err != nil {
 		_, _ = fmt.Fprintf(stderr, "revoke role failed: %s\n", roleErrorText(err))
 		return 1
 	}
