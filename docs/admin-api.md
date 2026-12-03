@@ -77,6 +77,7 @@ Only the role `admin` holds `identity:admin`. A holder of `identity:client:write
 - A role assignment needs a role in a published manifest. Otherwise 422 `role_unknown`.
 - Each user with the status `active` has the implicit role `identity:user`. `UserRoles_list` shows it one time, with the source `config`, in its place in the order of `app` and `role`. If a row for this role exists, the implicit entry is the one in the list. `UserRoles_assign` for `identity:user` gives 200 with the source `config` and writes no row. `UserRoles_remove` for `identity:user` gives 204 and changes nothing. Both check that the user exists.
 - `UserRoles_list` and `ClientRoles_list` return `RoleAssignment` items with `source` and `pending`. The list of a service client has the implicit role `identity:service`.
+- The subcommands `identity assign-role`, `identity revoke-role`, and `identity list-roles` use the same use cases and rules as `UserRoles_assign`, `UserRoles_remove`, and `UserRoles_list`. Their audit entries have `details.origin` `cli`. See [configuration.md](configuration.md).
 
 ## API tokens
 
