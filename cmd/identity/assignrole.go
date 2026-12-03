@@ -14,6 +14,10 @@ const assignRoleUsage = "usage: identity assign-role <email> <app>:<role>"
 // assigned". It exits with 1 for an unknown user, an unknown role, or an
 // error, and with 2 for a usage error.
 func runAssignRole(args []string, stdout, stderr io.Writer) int {
+	if len(args) != 2 {
+		_, _ = fmt.Fprintln(stderr, assignRoleUsage)
+		return 2
+	}
 	cfg, log, ctx, stop, ref, code, ok := roleSetup(args, 2, assignRoleUsage, stderr)
 	if !ok {
 		return code

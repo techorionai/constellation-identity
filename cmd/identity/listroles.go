@@ -13,6 +13,10 @@ const listRolesUsage = "usage: identity list-roles <email>"
 // A role that is not in a published manifest has the suffix " pending". It
 // exits with 1 for an unknown user or an error, and with 2 for a usage error.
 func runListRoles(args []string, stdout, stderr io.Writer) int {
+	if len(args) != 1 {
+		_, _ = fmt.Fprintln(stderr, listRolesUsage)
+		return 2
+	}
 	cfg, log, ctx, stop, _, code, ok := roleSetup(args, 1, listRolesUsage, stderr)
 	if !ok {
 		return code
