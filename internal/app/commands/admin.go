@@ -459,20 +459,24 @@ func (a *Admin) roleExists(ctx context.Context, ref domain.RoleRef) error {
 
 // AssignUserRole gives a role to a user. The role must be in a published
 // manifest. A holder of identity:role:assign can assign every role. In slice 1
-// this permission is equal to full admin access.
-func (a *Admin) AssignUserRole(ctx context.Context, actor, userID string, ref domain.RoleRef) (domain.RoleAssignment, error) {
+// this permission is equal to full admin access. The origin is empty for the
+// admin API. An operator command passes OriginCLI. The result added is true
+// when the call wrote a new row.
+func (a *Admin) AssignUserRole(ctx context.Context, actor, userID string, ref domain.RoleRef, origin string) (domain.RoleAssignment, bool, error) {
 	if _, err := a.requireUser(ctx, userID); err != nil {
-		return domain.RoleAssignment{}, err
+		return domain.RoleAssignment{}, false, err
 	}
 	if ref == domain.UserRole {
 		// Each active user has this role. It has no row, so the call writes nothing.
-		return domain.RoleAssignment{Role: ref, Source: domain.AssignmentConfig}, nil
+		return domain.RoleAssignment{Role: ref, Source: domain.AssignmentConfig}, false, nil
 	}
 	if err := a.roleExists(ctx, ref); err != nil {
-		return domain.RoleAssignment{}, err
+		return domain.RoleAssignment{}, false, err
 	}
+	var added bool
 	err := a.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		added, err := a.d.UserRoles.Assign(ctx, userID, ref, domain.AssignmentAPI)
+		var err error
+		added, err = a.d.UserRoles.Assign(ctx, userID, ref, domain.AssignmentAPI)
 		if err != nil {
 			return err
 		}
@@ -480,27 +484,28 @@ func (a *Admin) AssignUserRole(ctx context.Context, actor, userID string, ref do
 			// The user had the role. Nothing changed, so there is no entry.
 			return nil
 		}
-		return writeAudit(ctx, a.d.Audit, a.now(), ActionUserRoleAssign, targetUser, userID, map[string]any{"role": ref.String()})
+		return writeAudit(ctx, a.d.Audit, a.now(), ActionUserRoleAssign, targetUser, userID,
+			originDetails(origin, map[string]any{"role": ref.String()}))
 	}, txName("assign_user_role"))
 	if err != nil {
-		return domain.RoleAssignment{}, err
+		return domain.RoleAssignment{}, false, err
 	}
 	a.LogChange(ctx, actor, "UserRoles_assign", userID)
 	all, err := a.d.UserRoles.Assignments(ctx, userID)
 	if err != nil {
-		return domain.RoleAssignment{}, err
+		return domain.RoleAssignment{}, false, err
 	}
 	for _, x := range all {
 		if x.Role == ref {
-			return x, nil
+			return x, added, nil
 		}
 	}
-	return domain.RoleAssignment{Role: ref, Source: domain.AssignmentAPI}, nil
+	return domain.RoleAssignment{Role: ref, Source: domain.AssignmentAPI}, added, nil
 }
 
 // RemoveUserRole removes a role from a user. The last active admin cannot
-// lose identity:admin.
-func (a *Admin) RemoveUserRole(ctx context.Context, actor, userID string, ref domain.RoleRef) error {
+// lose identity:admin. The origin is empty for the admin API.
+func (a *Admin) RemoveUserRole(ctx context.Context, actor, userID string, ref domain.RoleRef, origin string) error {
 	if ref == domain.UserRole {
 		// The implicit role cannot go. The call changes nothing.
 		_, err := a.requireUser(ctx, userID)
@@ -533,7 +538,7 @@ func (a *Admin) RemoveUserRole(ctx context.Context, actor, userID string, ref do
 				return err
 			}
 		}
-		return writeAudit(ctx, a.d.Audit, a.now(), ActionUserRoleRemove, targetUser, userID, map[string]any{"role": ref.String()})
+		return writeAudit(ctx, a.d.Audit, a.now(), ActionUserRoleRemove, targetUser, userID, originDetails(origin, map[string]any{"role": ref.String()}))
 	}, txName("remove_user_role"))
 	if err != nil {
 		return err

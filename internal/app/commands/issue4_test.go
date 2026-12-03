@@ -101,7 +101,7 @@ func TestIssue4_U5_LastAdmin(t *testing.T) {
 	a := e.admin()
 	disabled := true
 	// The mock transactor does not roll back, so each check has its own data.
-	if err := a.RemoveUserRole(ctx, "actor", "a", domain.AdminRole); problemCode(err) != "last_admin" {
+	if err := a.RemoveUserRole(ctx, "actor", "a", domain.AdminRole, ""); problemCode(err) != "last_admin" {
 		t.Fatalf("role removal: %v", err)
 	}
 	e = newEnv()
@@ -148,7 +148,7 @@ func TestIssue4_U16_CountHolders(t *testing.T) {
 		t.Fatalf("holders = %d, want 2", n)
 	}
 	// So the first admin can lose the role.
-	if err := e.admin().RemoveUserRole(ctx, "actor", "a", domain.AdminRole); err != nil {
+	if err := e.admin().RemoveUserRole(ctx, "actor", "a", domain.AdminRole, ""); err != nil {
 		t.Fatalf("role removal with a second holder: %v", err)
 	}
 }

@@ -212,7 +212,7 @@ func (s *Server) UserRolesAssign(ctx context.Context, r gen.UserRolesAssignReque
 	if err != nil {
 		return nil, err
 	}
-	a, err := s.d.Admin.AssignUserRole(ctx, actorID(ctx), r.UserId, ref)
+	a, _, err := s.d.Admin.AssignUserRole(ctx, actorID(ctx), r.UserId, ref, "")
 	if err != nil {
 		return nil, err
 	}
@@ -225,7 +225,7 @@ func (s *Server) UserRolesRemove(ctx context.Context, r gen.UserRolesRemoveReque
 	if err != nil {
 		return nil, err
 	}
-	if err := s.d.Admin.RemoveUserRole(ctx, actorID(ctx), r.UserId, ref); err != nil {
+	if err := s.d.Admin.RemoveUserRole(ctx, actorID(ctx), r.UserId, ref, ""); err != nil {
 		return nil, err
 	}
 	return gen.UserRolesRemove204Response{}, nil
