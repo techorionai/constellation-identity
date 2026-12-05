@@ -58,11 +58,24 @@ Responses:
 | Discovery and JWKS | Problem `rate_limited`, `Retry-After` | Not applicable (fail open) |
 | `POST /v1/me/api-tokens`, `PUT /v1/permission-manifests/{app}` | Problem `rate_limited`, `Retry-After` | Problem `unavailable`, `Retry-After: 5` |
 
-The 429 of an API route has the CORS headers, so a browser can read it. The metric `identity.rate_limit.decisions` counts each decision with the attributes `bucket` and `outcome` (`allowed`, `limited`, `error`, `fail_open`). A rate limit log record has the bucket only. It has no key, IP, email, or user.
+The 429 of an API route has the CORS headers, so a browser can read it. The metric `identity.rate_limit.decisions` counts each decision with the attributes `bucket` and `outcome` (`allowed`, `limited`, `error`, `fail_open`). The outcomes `error` and `fail_open` also have the attribute `cause` (`timeout`, `canceled`, `server`, `reply`, `connection`, or `unknown`). A rate limit log record has the bucket only. It has no key, IP, email, or user. The record `identity.rate_limit.unavailable` also has the fields `cause` and `elapsed_ms` (the time of the failed call in milliseconds).
 
 A service that uses the introspection verifier of `constellation-platform-go` has a local limit (`MaxCallsPerSecond`) for each process. The identity buckets count the calls of all instances. Thus this rule applies: `MaxCallsPerSecond` x 60 x the number of service instances must be below `introspect_client` and `introspect_ip`. With the default of 20 calls per second (1200 per minute), the defaults of 6000 per minute permit 5 instances. An operator with more instances must increase both limits or decrease `MaxCallsPerSecond`.
 
 Many services behind one NAT share the `token_ip` bucket and the `introspect_ip` bucket. A wrong `IDENTITY_HTTP__TRUSTED_PROXIES` setting puts all users behind one proxy into one IP bucket. A gateway that exchanges one token for each user must increase `token_client`. See [configuration.md](configuration.md) for the variables.
+
+### Troubleshooting: 503 with `identity.rate_limit.unavailable`
+
+A bucket that fails closed gives a 503 when Valkey does not answer. The log record `identity.rate_limit.unavailable` has the field `cause`. The counter `identity.rate_limit.decisions` has the same value in its attribute `cause` for the outcomes `error` and `fail_open`. Each Valkey call has a limit of 2 seconds. The service does not change this limit.
+
+| Cause | Meaning | Action |
+| ----- | ------- | ------ |
+| `timeout` | Valkey did not answer in 2 seconds. | Look at the field `elapsed_ms`. Run `LATENCY LATEST` on Valkey. Search the Valkey log for "Asynchronous AOF fsync is taking too long". A slow disk can stall the main thread of Valkey. See the Valkey section of the [compose guide of `constellation-deploy`](https://github.com/techorionai/constellation-deploy/blob/main/docs/compose.md). |
+| `canceled` | The client closed the request before the call ended. | No action, unless the record is frequent. Then look at the proxy timeouts. |
+| `server` | Valkey refused the command, for example `NOPERM`, `OOM`, or `EXECABORT`. | Read the field `error`. Check the ACL of the Valkey user and `maxmemory`. |
+| `reply` | The reply of Valkey has an unexpected form. | Check that the Valkey version is the version of `constellation-deploy`. |
+| `connection` | The service cannot connect to Valkey, or the connection closed. | Check that Valkey runs and that the address and the network are correct. |
+| `unknown` | The error has no cause. | Read the field `error`. |
 
 ## Unlock a login
 
