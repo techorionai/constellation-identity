@@ -2,7 +2,9 @@ package valkey
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	valkeygo "github.com/valkey-io/valkey-go"
@@ -29,6 +31,36 @@ func NewRateLimiter(client valkeygo.Client, keys KeyMaker) *RateLimiter {
 // the life at the first request of the window only, and it runs in the same
 // transaction as INCR. Thus a counter never exists without an expiry.
 func (l *RateLimiter) Allow(ctx context.Context, rule ratelimit.Rule, key string) (ratelimit.Decision, error) {
+	start := time.Now()
+	d, cause, err := l.allow(ctx, rule, key)
+	if err != nil {
+		return ratelimit.Decision{}, &ratelimit.StoreError{
+			Cause: cause, Elapsed: time.Since(start), Err: fmt.Errorf("count request: %w", err),
+		}
+	}
+	return d, nil
+}
+
+// causeOf gives the cause of an error. The first match wins. A nil reply and a
+// wrong reply type are replies that the adapter cannot read. They are checked
+// before a server error, because IsValkeyErr is false for a nil reply.
+func causeOf(err error) string {
+	var numErr *strconv.NumError
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return ratelimit.CauseTimeout
+	case errors.Is(err, context.Canceled):
+		return ratelimit.CauseCanceled
+	case valkeygo.IsValkeyNil(err), valkeygo.IsParseErr(err), errors.As(err, &numErr):
+		return ratelimit.CauseReply
+	}
+	if _, ok := valkeygo.IsValkeyErr(err); ok {
+		return ratelimit.CauseServer
+	}
+	return ratelimit.CauseConnection
+}
+
+func (l *RateLimiter) allow(ctx context.Context, rule ratelimit.Rule, key string) (ratelimit.Decision, string, error) {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 	k := l.keys.Key("rl", rule.Name, digest(key))
@@ -41,23 +73,16 @@ func (l *RateLimiter) Allow(ctx context.Context, rule ratelimit.Rule, key string
 		l.client.B().Exec().Build())
 	for _, r := range res {
 		if err := r.Error(); err != nil {
-			return ratelimit.Decision{}, fmt.Errorf("count request: %w", err)
+			return ratelimit.Decision{}, causeOf(err), err
 		}
 	}
 	replies, err := res[len(res)-1].ToArray()
 	if err != nil {
-		return ratelimit.Decision{}, fmt.Errorf("count request: %w", err)
+		return ratelimit.Decision{}, causeOf(err), err
 	}
-	if len(replies) != 3 {
-		return ratelimit.Decision{}, fmt.Errorf("count request: %d replies, want 3", len(replies))
-	}
-	count, err := replies[0].AsInt64()
+	count, pttl, cause, err := readReplies(replies)
 	if err != nil {
-		return ratelimit.Decision{}, fmt.Errorf("count request: %w", err)
-	}
-	pttl, err := replies[2].AsInt64()
-	if err != nil {
-		return ratelimit.Decision{}, fmt.Errorf("count request: %w", err)
+		return ratelimit.Decision{}, cause, err
 	}
 	d := ratelimit.Decision{Allowed: count <= rule.Limit, Count: count}
 	if !d.Allowed {
@@ -67,5 +92,22 @@ func (l *RateLimiter) Allow(ctx context.Context, rule ratelimit.Rule, key string
 		secs := max((pttl+999)/1000, 1)
 		d.RetryAfter = time.Duration(secs) * time.Second
 	}
-	return d, nil
+	return d, "", nil
+}
+
+// readReplies reads the count and the PTTL from the 3 replies of the EXEC
+// command. It also gives the cause of an error.
+func readReplies(replies []valkeygo.ValkeyMessage) (count, pttl int64, cause string, err error) {
+	if len(replies) != 3 {
+		return 0, 0, ratelimit.CauseReply, fmt.Errorf("%d replies, want 3", len(replies))
+	}
+	count, err = replies[0].AsInt64()
+	if err != nil {
+		return 0, 0, ratelimit.CauseReply, err
+	}
+	pttl, err = replies[2].AsInt64()
+	if err != nil {
+		return 0, 0, ratelimit.CauseReply, err
+	}
+	return count, pttl, "", nil
 }

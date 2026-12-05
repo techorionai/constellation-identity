@@ -74,3 +74,41 @@ func Buckets() []string {
 		BucketTokenDenied, BucketTokenDeniedDaily, BucketTokenDeniedGlobal, BucketTokenDeniedClient,
 	}
 }
+
+// The causes of a StoreError.
+const (
+	// CauseTimeout is a call that did not end before its time limit.
+	CauseTimeout = "timeout"
+	// CauseCanceled is a call that the caller canceled.
+	CauseCanceled = "canceled"
+	// CauseServer is an error reply of the store, for example NOPERM or OOM.
+	CauseServer = "server"
+	// CauseReply is a reply that the adapter cannot read.
+	CauseReply = "reply"
+	// CauseConnection is any other error, for example a refused connection.
+	CauseConnection = "connection"
+	// CauseUnknown is an error that is not a StoreError.
+	CauseUnknown = "unknown"
+)
+
+// StoreError is the error of a Limiter when the counters are not available.
+// It has the cause and the time that the call used.
+type StoreError struct {
+	// Cause is one of the Cause constants.
+	Cause string
+	// Elapsed is the time from the start of the call to the error.
+	Elapsed time.Duration
+	// Err is the error of the store.
+	Err error
+}
+
+// Error returns the text of the wrapped error.
+func (e *StoreError) Error() string {
+	if e.Err == nil {
+		return "rate limit store error: " + e.Cause
+	}
+	return e.Err.Error()
+}
+
+// Unwrap returns the wrapped error.
+func (e *StoreError) Unwrap() error { return e.Err }

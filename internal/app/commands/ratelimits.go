@@ -2,6 +2,7 @@ package commands
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 
@@ -58,9 +59,9 @@ func NewRateLimits(d RateLimitsDeps) (*RateLimits, error) {
 	return &RateLimits{d: d, decisions: c}, nil
 }
 
-func (r *RateLimits) count(ctx context.Context, bucket, outcome string) {
-	r.decisions.Add(context.WithoutCancel(ctx), 1, metric.WithAttributes(
-		attribute.String("bucket", bucket), attribute.String("outcome", outcome)))
+func (r *RateLimits) count(ctx context.Context, bucket, outcome string, extra ...attribute.KeyValue) {
+	attrs := append([]attribute.KeyValue{attribute.String("bucket", bucket), attribute.String("outcome", outcome)}, extra...)
+	r.decisions.Add(context.WithoutCancel(ctx), 1, metric.WithAttributes(attrs...))
 }
 
 // Check counts one request in the bucket. If the limit is passed, it returns a
@@ -107,14 +108,25 @@ func (r *RateLimits) checkRule(ctx context.Context, bucket, key string, failOpen
 	rule.Limit *= factor
 	dec, err := r.d.Limiter.Allow(ctx, rule, key)
 	if err != nil {
-		// The log record has the bucket and the error. It has no key.
-		r.d.Log.ErrorContext(ctx, "identity.rate_limit.unavailable", "event", "identity.rate_limit.unavailable",
-			"bucket", bucket, "fail_open", failOpen, "error", err)
+		// The log record has the bucket, the cause, the elapsed time, and the
+		// error. It has no key.
+		cause := ratelimit.CauseUnknown
+		attrs := []any{"event", "identity.rate_limit.unavailable", "bucket", bucket, "fail_open", failOpen}
+		var se *ratelimit.StoreError
+		if errors.As(err, &se) {
+			cause = se.Cause
+			attrs = append(attrs, "cause", cause, "elapsed_ms", se.Elapsed.Milliseconds())
+		} else {
+			attrs = append(attrs, "cause", cause)
+		}
+		attrs = append(attrs, "error", err)
+		r.d.Log.ErrorContext(ctx, "identity.rate_limit.unavailable", attrs...)
+		causeAttr := attribute.String("cause", cause)
 		if failOpen {
-			r.count(ctx, bucket, RateOutcomeFailOpen)
+			r.count(ctx, bucket, RateOutcomeFailOpen, causeAttr)
 			return nil
 		}
-		r.count(ctx, bucket, RateOutcomeError)
+		r.count(ctx, bucket, RateOutcomeError, causeAttr)
 		return fmt.Errorf("%w: %w", apperrors.ErrRateLimiterUnavailable, err)
 	}
 	if !dec.Allowed {

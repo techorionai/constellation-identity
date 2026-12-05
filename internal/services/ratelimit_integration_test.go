@@ -3,6 +3,7 @@
 package services_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -323,6 +324,42 @@ func TestRateLimitIntegration(t *testing.T) {
 		}
 	})
 
+	// I4: a stall of Valkey gives the 503 page, and the log record has the cause
+	// and the elapsed time.
+	t.Run("Issue39_I4_valkey_stall_cause", func(t *testing.T) {
+		vk, a := h.startRL(t)
+		admin := vk.Admin(t)
+		if err := admin.Do(ctx, admin.B().Arbitrary("CLIENT", "PAUSE").Args("3000", "ALL").Build()).Error(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			_ = admin.Do(context.Background(), admin.B().Arbitrary("CLIENT", "UNPAUSE").Build()).Error()
+		})
+		resp, body := a.NewWeb().Get(t, "/oauth/authorize")
+		status(t, resp, http.StatusServiceUnavailable, "GET /oauth/authorize during a stall")
+		if !strings.Contains(string(body), "not available") {
+			t.Fatalf("body %s", body)
+		}
+		found := false
+		for _, r := range a.logs.Records(t) {
+			if r["msg"] != "identity.rate_limit.unavailable" {
+				continue
+			}
+			// Other buckets can also log during the pause.
+			if r["bucket"] != ratelimit.BucketOAuthPublic {
+				continue
+			}
+			found = true
+			ms, _ := r["elapsed_ms"].(float64)
+			if r["cause"] != "timeout" || ms < 2000 || r["fail_open"] != false {
+				t.Fatalf("record = %v", r)
+			}
+		}
+		if !found {
+			t.Fatal("no record identity.rate_limit.unavailable")
+		}
+	})
+
 	// I15: the page buckets.
 	t.Run("I15_oauth_public", func(t *testing.T) {
 		_, a := h.startRL(t, testserver.WithRateLimits(map[string]ratelimit.Rule{ratelimit.BucketOAuthPublic: rl(2)}))
@@ -441,10 +478,15 @@ func TestRateLimitIntegration(t *testing.T) {
 				}
 				for _, dp := range sum.DataPoints {
 					found = true
-					if dp.Attributes.Len() != 2 {
-						t.Fatalf("attributes = %v, want bucket and outcome only", dp.Attributes)
+					outcome, _ := dp.Attributes.Value("outcome")
+					keys := []string{"bucket", "outcome"}
+					if outcome.AsString() == "error" || outcome.AsString() == "fail_open" {
+						keys = append(keys, "cause")
 					}
-					for _, k := range []string{"bucket", "outcome"} {
+					if dp.Attributes.Len() != len(keys) {
+						t.Fatalf("attributes = %v, want %v only", dp.Attributes, keys)
+					}
+					for _, k := range keys {
 						if _, ok := dp.Attributes.Value(attribute.Key(k)); !ok {
 							t.Fatalf("attributes = %v, want %s", dp.Attributes, k)
 						}
