@@ -37,3 +37,13 @@ func TestU2_CauseOf(t *testing.T) {
 		}
 	}
 }
+
+// U2: a reply that is not 3 replies has the cause reply.
+func TestU2_ReadRepliesWrongLength(t *testing.T) {
+	for _, n := range []int{0, 2, 4} {
+		_, _, cause, err := readReplies(make([]valkeygo.ValkeyMessage, n))
+		if err == nil || cause != ratelimit.CauseReply {
+			t.Errorf("%d replies: cause = %q, err = %v", n, cause, err)
+		}
+	}
+}

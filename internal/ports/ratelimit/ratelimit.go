@@ -87,6 +87,8 @@ const (
 	CauseReply = "reply"
 	// CauseConnection is any other error, for example a refused connection.
 	CauseConnection = "connection"
+	// CauseUnknown is an error that is not a StoreError.
+	CauseUnknown = "unknown"
 )
 
 // StoreError is the error of a Limiter when the counters are not available.

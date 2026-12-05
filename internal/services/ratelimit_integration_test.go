@@ -3,6 +3,7 @@
 package services_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -331,6 +332,9 @@ func TestRateLimitIntegration(t *testing.T) {
 		if err := admin.Do(ctx, admin.B().Arbitrary("CLIENT", "PAUSE").Args("3000", "ALL").Build()).Error(); err != nil {
 			t.Fatal(err)
 		}
+		t.Cleanup(func() {
+			_ = admin.Do(context.Background(), admin.B().Arbitrary("CLIENT", "UNPAUSE").Build()).Error()
+		})
 		resp, body := a.NewWeb().Get(t, "/oauth/authorize")
 		status(t, resp, http.StatusServiceUnavailable, "GET /oauth/authorize during a stall")
 		if !strings.Contains(string(body), "not available") {
@@ -341,9 +345,13 @@ func TestRateLimitIntegration(t *testing.T) {
 			if r["msg"] != "identity.rate_limit.unavailable" {
 				continue
 			}
+			// Other buckets can also log during the pause.
+			if r["bucket"] != ratelimit.BucketOAuthPublic {
+				continue
+			}
 			found = true
 			ms, _ := r["elapsed_ms"].(float64)
-			if r["bucket"] != ratelimit.BucketOAuthPublic || r["cause"] != "timeout" || ms < 2000 {
+			if r["cause"] != "timeout" || ms < 2000 || r["fail_open"] != false {
 				t.Fatalf("record = %v", r)
 			}
 		}

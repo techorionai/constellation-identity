@@ -110,7 +110,7 @@ func (r *RateLimits) checkRule(ctx context.Context, bucket, key string, failOpen
 	if err != nil {
 		// The log record has the bucket, the cause, the elapsed time, and the
 		// error. It has no key.
-		cause := "unknown"
+		cause := ratelimit.CauseUnknown
 		attrs := []any{"event", "identity.rate_limit.unavailable", "bucket", bucket, "fail_open", failOpen}
 		var se *ratelimit.StoreError
 		if errors.As(err, &se) {

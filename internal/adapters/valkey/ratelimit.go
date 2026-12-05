@@ -80,16 +80,9 @@ func (l *RateLimiter) allow(ctx context.Context, rule ratelimit.Rule, key string
 	if err != nil {
 		return ratelimit.Decision{}, causeOf(err), err
 	}
-	if len(replies) != 3 {
-		return ratelimit.Decision{}, ratelimit.CauseReply, fmt.Errorf("%d replies, want 3", len(replies))
-	}
-	count, err := replies[0].AsInt64()
+	count, pttl, cause, err := readReplies(replies)
 	if err != nil {
-		return ratelimit.Decision{}, ratelimit.CauseReply, err
-	}
-	pttl, err := replies[2].AsInt64()
-	if err != nil {
-		return ratelimit.Decision{}, ratelimit.CauseReply, err
+		return ratelimit.Decision{}, cause, err
 	}
 	d := ratelimit.Decision{Allowed: count <= rule.Limit, Count: count}
 	if !d.Allowed {
@@ -100,4 +93,21 @@ func (l *RateLimiter) allow(ctx context.Context, rule ratelimit.Rule, key string
 		d.RetryAfter = time.Duration(secs) * time.Second
 	}
 	return d, "", nil
+}
+
+// readReplies reads the count and the PTTL from the 3 replies of the EXEC
+// command. It also gives the cause of an error.
+func readReplies(replies []valkeygo.ValkeyMessage) (count, pttl int64, cause string, err error) {
+	if len(replies) != 3 {
+		return 0, 0, ratelimit.CauseReply, fmt.Errorf("%d replies, want 3", len(replies))
+	}
+	count, err = replies[0].AsInt64()
+	if err != nil {
+		return 0, 0, ratelimit.CauseReply, err
+	}
+	pttl, err = replies[2].AsInt64()
+	if err != nil {
+		return 0, 0, ratelimit.CauseReply, err
+	}
+	return count, pttl, "", nil
 }
