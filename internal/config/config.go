@@ -280,6 +280,10 @@ type Config struct {
 	// Events is the client of the events service. The service registers its
 	// event types with it. The URL is required and has no default.
 	Events events.Config `envPrefix:"EVENTS__"`
+	// Email is the client of the email service. Only the command invite uses it.
+	// No variable is required, so the service and the other commands start
+	// without them. ValidateEmail checks them.
+	Email Email `envPrefix:"EMAIL__"`
 }
 
 // Load reads the environment and checks the values.
@@ -515,6 +519,58 @@ func (c Config) ValidateEvents() error {
 	}
 	if c.Events.Timeout <= 0 {
 		errs = append(errs, fmt.Errorf("%sEVENTS__TIMEOUT must be more than 0", Prefix))
+	}
+	return errors.Join(errs...)
+}
+
+// Email is the config of the email client and of the sender of the invite
+// email.
+type Email struct {
+	// URL is the base URL of the email service.
+	URL string `env:"URL"`
+	// Timeout is the time limit of one request.
+	Timeout time.Duration `env:"TIMEOUT" envDefault:"10s"`
+	// AllowInsecureHTTP permits http for URL. Use it only for a local network.
+	AllowInsecureHTTP bool `env:"ALLOW_INSECURE_HTTP" envDefault:"false"`
+	// From is the address of the sender. A sender rule of the app identity must
+	// allow it in the email service.
+	From string `env:"FROM"`
+	// FromName is the display name of the sender. It is optional.
+	FromName string `env:"FROM_NAME"`
+}
+
+// maxSenderNameLength is the largest length of a display name that the email
+// service accepts.
+const maxSenderNameLength = 100
+
+// ValidateEmail checks the settings of the email client and of the sender. Only
+// the command invite needs them, so Load does not call this method. A bad value
+// gives an error from the email service after the user and the invite exist, so
+// the command checks the values first.
+func (c Config) ValidateEmail() error {
+	var errs []error
+	u, err := url.Parse(c.Email.URL)
+	switch {
+	case c.Email.URL == "":
+		errs = append(errs, fmt.Errorf("%sEMAIL__URL is required", Prefix))
+	case err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https"):
+		errs = append(errs, fmt.Errorf("%sEMAIL__URL is not a valid http or https URL", Prefix))
+	case u.Scheme == "http" && !c.Email.AllowInsecureHTTP:
+		errs = append(errs, fmt.Errorf("%sEMAIL__URL must use https. Set %sEMAIL__ALLOW_INSECURE_HTTP only for local use", Prefix, Prefix))
+	}
+	if c.Email.Timeout <= 0 {
+		errs = append(errs, fmt.Errorf("%sEMAIL__TIMEOUT must be more than 0", Prefix))
+	}
+	if c.Email.From == "" {
+		errs = append(errs, fmt.Errorf("%sEMAIL__FROM is required", Prefix))
+	} else if _, err := domain.NormalizeEmail(c.Email.From); err != nil {
+		errs = append(errs, fmt.Errorf("%sEMAIL__FROM is not a valid email address", Prefix))
+	}
+	if utf8.RuneCountInString(c.Email.FromName) > maxSenderNameLength {
+		errs = append(errs, fmt.Errorf("%sEMAIL__FROM_NAME has more than %d characters", Prefix, maxSenderNameLength))
+	}
+	if strings.IndexFunc(c.Email.FromName, unicode.IsControl) >= 0 {
+		errs = append(errs, fmt.Errorf("%sEMAIL__FROM_NAME has a control character", Prefix))
 	}
 	return errors.Join(errs...)
 }

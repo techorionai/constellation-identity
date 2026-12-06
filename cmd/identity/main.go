@@ -12,6 +12,8 @@
 //	identity assign-role <email> <app>:<role>  Give a role to a user.
 //	identity revoke-role <email> <app>:<role>  Remove a role from a user.
 //	identity list-roles <email>           List the roles of a user.
+//	identity invite [--name <name>] [--timeout <duration>] [--print-link] <email> [<app>:<role>]
+//	                                      Make a user, give a role, and send the invite email.
 package main
 
 import (
@@ -62,6 +64,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runRevokeRole(args[1:], stdout, stderr)
 	case "list-roles":
 		return runListRoles(args[1:], stdout, stderr)
+	case "invite":
+		return runInvite(args[1:], stdout, stderr)
 	case "set-idp-secret":
 		return runSetIdpSecret(args[1:], stdout, stderr)
 	default:
