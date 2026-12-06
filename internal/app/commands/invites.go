@@ -3,6 +3,7 @@ package commands
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -11,9 +12,11 @@ import (
 	"github.com/techorionai/constellation-platform-go/transaction"
 
 	"github.com/techorionai/constellation-identity/internal/domain"
+	"github.com/techorionai/constellation-identity/internal/ports/manifests"
 	"github.com/techorionai/constellation-identity/internal/ports/onetimetokens"
 	"github.com/techorionai/constellation-identity/internal/ports/passwordhasher"
 	"github.com/techorionai/constellation-identity/internal/ports/sessions"
+	"github.com/techorionai/constellation-identity/internal/ports/userroles"
 	"github.com/techorionai/constellation-identity/internal/ports/users"
 )
 
@@ -47,6 +50,8 @@ func (d *InviteDeps) defaults() {
 type CreateUser struct {
 	Email string
 	Name  string
+	// Origin is details.origin of the audit entries. The admin API sets none.
+	Origin string
 }
 
 // CreateUserResult is the new user and the invite.
@@ -89,10 +94,11 @@ func (c *CreateUserCommand) Execute(ctx context.Context, in CreateUser) (CreateU
 		if err != nil {
 			return err
 		}
-		if err := writeAudit(ctx, c.d.Audit, now, ActionUserCreate, targetUser, res.User.ID, map[string]any{"fields": []string{"email", "name"}}); err != nil {
+		if err := writeAudit(ctx, c.d.Audit, now, ActionUserCreate, targetUser, res.User.ID,
+			originDetails(in.Origin, map[string]any{"fields": []string{"email", "name"}})); err != nil {
 			return err
 		}
-		return writeAudit(ctx, c.d.Audit, now, ActionInviteCreate, targetUser, res.User.ID, nil)
+		return writeAudit(ctx, c.d.Audit, now, ActionInviteCreate, targetUser, res.User.ID, originDetails(in.Origin, nil))
 	}, txName("create_user"))
 	if err != nil {
 		return CreateUserResult{}, wrapUserErr("create the user", err)
@@ -115,6 +121,8 @@ func makeInvite(ctx context.Context, d InviteDeps, userID string, now time.Time)
 // CreateInvite is the input of the invite creation.
 type CreateInvite struct {
 	UserID string
+	// Origin is details.origin of the audit entry. The admin API sets none.
+	Origin string
 }
 
 // CreateInviteCommand makes an invite for a user with the status invited.
@@ -156,7 +164,7 @@ func (c *CreateInviteCommand) Execute(ctx context.Context, in CreateInvite) (Lin
 		if err != nil {
 			return err
 		}
-		return writeAudit(ctx, c.d.Audit, now, ActionInviteCreate, targetUser, user.ID, nil)
+		return writeAudit(ctx, c.d.Audit, now, ActionInviteCreate, targetUser, user.ID, originDetails(in.Origin, nil))
 	}, txName("create_invite"))
 	if err != nil {
 		return Link{}, wrapUserErr("create the invite", err)
@@ -236,4 +244,140 @@ func (c *AcceptInviteCommand) Execute(ctx context.Context, in AcceptInvite) (Iss
 	}
 	c.d.Log.InfoContext(ctx, "identity.invite.accepted", "event", "identity.invite.accepted", "user_id", issued.UserID)
 	return issued, nil
+}
+
+// InviteUserDeps are the ports of InviteUserCommand.
+type InviteUserDeps struct {
+	InviteDeps
+	UserRoles userroles.Repository
+	Manifests manifests.Repository
+}
+
+// InviteUser is the input of InviteUserCommand.
+type InviteUser struct {
+	Email string
+	Name  string
+	// Role is the role to give. Nil gives no role.
+	Role *domain.RoleRef
+	// Origin is details.origin of the audit entries.
+	Origin string
+}
+
+// InviteUserResult is the result of InviteUserCommand. The link is a secret.
+type InviteUserResult struct {
+	UserID string
+	// Email and Name are the normalized email and the name of the user.
+	Email, Name string
+	// InviteID names this invite. It is not stored in the token table. The send
+	// of the email uses it as the idempotency key.
+	InviteID string
+	Link     Link
+	// New is true if the command made the user.
+	New bool
+}
+
+// InviteUserCommand makes an invited user, or renews the invite of an invited
+// user, and gives a role, in one transaction. It is the use case of the
+// operator command invite.
+type InviteUserCommand struct{ d InviteUserDeps }
+
+var _ executor.ExecutorWithReturn[InviteUser, InviteUserResult] = (*InviteUserCommand)(nil)
+
+// NewInviteUser makes the command.
+func NewInviteUser(d InviteUserDeps) *InviteUserCommand {
+	d.defaults()
+	return &InviteUserCommand{d: d}
+}
+
+// Execute checks the email, the name, and the role. An unknown role gives
+// the problem role_unknown before the transaction, so that no user is made. In one
+// transaction, it makes the user or locks the invited user, deletes the unused
+// invites, makes an invite, and gives the role. It writes the entries
+// identity:user:create (for a new user), identity:invite:create, and
+// identity:user_role:assign (for a new role row). An active user gives
+// ErrUserNotInvited. A disabled user gives ErrUserDisabled. A user that another
+// run made at the same time gives ErrEmailTaken.
+func (c *InviteUserCommand) Execute(ctx context.Context, in InviteUser) (InviteUserResult, error) {
+	email, err := domain.NormalizeEmail(in.Email)
+	if err != nil {
+		return InviteUserResult{}, err
+	}
+	name, err := domain.CheckName(in.Name)
+	if err != nil {
+		return InviteUserResult{}, err
+	}
+	role := in.Role
+	if role != nil && *role == domain.UserRole {
+		// Each user has this role. It has no row, so the command writes nothing.
+		role = nil
+	}
+	if role != nil {
+		if _, err := c.d.Manifests.Role(ctx, *role); errors.Is(err, manifests.ErrNotFound) {
+			return InviteUserResult{}, errRoleUnknown()
+		} else if err != nil {
+			return InviteUserResult{}, fmt.Errorf("get the role: %w", err)
+		}
+	}
+	res := InviteUserResult{InviteID: newUUID()}
+	err = c.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		now := c.d.Now().UTC()
+		user, err := c.d.Users.GetByEmail(ctx, email)
+		switch {
+		case errors.Is(err, users.ErrNotFound):
+			user = domain.User{
+				ID: newUUID(), Email: email, Name: name, Status: domain.UserInvited, CreatedAt: now, UpdatedAt: now,
+			}
+			if err := c.d.Users.Create(ctx, user); err != nil {
+				return createUserErr(err)
+			}
+			res.New = true
+			if err := writeAudit(ctx, c.d.Audit, now, ActionUserCreate, targetUser, user.ID,
+				originDetails(in.Origin, map[string]any{"fields": []string{"email", "name"}})); err != nil {
+				return err
+			}
+		case err != nil:
+			return err
+		default:
+			user, err = c.d.Users.LockByID(ctx, user.ID)
+			if err != nil {
+				return err
+			}
+			switch user.Status {
+			case domain.UserDisabled:
+				return ErrUserDisabled
+			case domain.UserInvited:
+			default:
+				return ErrUserNotInvited
+			}
+			if err := c.d.Tokens.DeleteUnusedInvites(ctx, user.ID); err != nil {
+				return err
+			}
+		}
+		res.UserID, res.Email, res.Name = user.ID, user.Email, user.Name
+		res.Link, err = makeInvite(ctx, c.d.InviteDeps, user.ID, now)
+		if err != nil {
+			return err
+		}
+		if err := writeAudit(ctx, c.d.Audit, now, ActionInviteCreate, targetUser, user.ID,
+			originDetails(in.Origin, map[string]any{"inviteId": res.InviteID})); err != nil {
+			return err
+		}
+		if role == nil {
+			return nil
+		}
+		added, err := c.d.UserRoles.Assign(ctx, user.ID, *role, domain.AssignmentAPI)
+		if err != nil {
+			return err
+		}
+		if !added {
+			return nil
+		}
+		return writeAudit(ctx, c.d.Audit, now, ActionUserRoleAssign, targetUser, user.ID,
+			originDetails(in.Origin, map[string]any{"role": role.String()}))
+	}, txName("invite_user"))
+	if err != nil {
+		return InviteUserResult{}, wrapUserErr("invite the user", err)
+	}
+	c.d.Log.InfoContext(ctx, "identity.invite.created", "event", "identity.invite.created", "user_id", res.UserID, "invite_id", res.InviteID)
+	return res, nil
 }
