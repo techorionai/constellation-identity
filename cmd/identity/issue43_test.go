@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -96,9 +95,4 @@ func TestIssue43_U23_BadEmailOrName(t *testing.T) {
 			t.Fatalf("%v: exit = %d, stdout = %q, stderr = %q", args, code, out, errOut)
 		}
 	}
-}
-
-func readFile(name string) (string, error) {
-	b, err := os.ReadFile(name) //nolint:gosec // G304: A fixed file name of the test.
-	return string(b), err
 }
