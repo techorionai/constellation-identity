@@ -8,9 +8,12 @@ import (
 	"strings"
 )
 
-// contentSecurityPolicy is the policy of every page. The pages have no
-// JavaScript and no inline style.
-const contentSecurityPolicy = "default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+// contentSecurityPolicy is the policy of every page that has no script. These
+// pages have no JavaScript and no inline style. The only image is the
+// first-party favicon. The pages of the passkeys use
+// contentSecurityPolicyWithScript. The TOTP setup page uses
+// contentSecurityPolicyWithImages.
+const contentSecurityPolicy = "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 
 // contentSecurityPolicyWithImages is the policy of the TOTP setup page. It lets
 // the page show the QR code, which is a PNG in a data URI.
@@ -19,7 +22,7 @@ const contentSecurityPolicyWithImages = "default-src 'none'; style-src 'self'; i
 // contentSecurityPolicyWithScript is the policy of the pages that use the one
 // script of the service. The script comes from the same origin and calls the
 // same origin only. There is no inline script.
-const contentSecurityPolicyWithScript = "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+const contentSecurityPolicyWithScript = "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 
 // ContentSecurityPolicyWithScript returns the policy of a page that uses the
 // script of the passkeys. It has script-src 'self' and connect-src 'self'. If
