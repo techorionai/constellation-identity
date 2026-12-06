@@ -37,7 +37,7 @@ func TestU9_Headers(t *testing.T) {
 		routes.ServeHTTP(rec, req)
 		hd := rec.Header()
 		csp := hd.Get("Content-Security-Policy")
-		if csp != "default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" {
+		if csp != "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" {
 			t.Errorf("%s %s: CSP = %q", tc.method, tc.path, csp)
 		}
 		if hd.Get("Referrer-Policy") != "no-referrer" || hd.Get("X-Content-Type-Options") != "nosniff" || hd.Get("Cache-Control") != "no-store" {

@@ -126,7 +126,7 @@ func TestIssue15_U7_ContentSecurityPolicy(t *testing.T) {
 		}
 	}
 	if got := pages.ContentSecurityPolicyWithScript(""); strings.Contains(got, "unsafe") ||
-		got != "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" {
+		got != "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" {
 		t.Errorf("policy = %q", got)
 	}
 }

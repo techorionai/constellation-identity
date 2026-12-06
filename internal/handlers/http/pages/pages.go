@@ -27,7 +27,7 @@ import (
 //go:embed templates/*.html
 var templateFS embed.FS
 
-//go:embed assets/pages.css assets/passkey.js
+//go:embed assets/pages.css assets/passkey.js assets/favicon.svg
 var assetFS embed.FS
 
 // CookieName is the name of the session cookie. The prefix __Host- makes the
@@ -39,7 +39,7 @@ const maxFormBytes = 64 << 10
 
 // Paths are the URL patterns that the handler of the pages serves. Register
 // them on the router of the public server.
-var Paths = []string{"/login", "/login/done", "/login/mfa", "/logout", "/setup", "/invite", "/assets/pages.css",
+var Paths = []string{"/login", "/login/done", "/login/mfa", "/logout", "/setup", "/invite", "/assets/pages.css", "/assets/favicon.svg", "/favicon.ico",
 	"/assets/passkey.js", "/oauth/authorize", "/oauth/authorize/continue", "/oauth/end_session",
 	"/account/security", "/account/totp", "/account/totp/remove", "/account/recovery-codes",
 	"/account/passkeys", "/account/passkeys/", "/login/passkey/", "/login/mfa/passkey/",
@@ -89,6 +89,7 @@ type Handler struct {
 	tmpl *template.Template
 	css  []byte
 	js   []byte
+	icon []byte
 	now  func() time.Time
 }
 
@@ -106,7 +107,11 @@ func New(d Deps) (*Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	h := &Handler{d: d, log: d.Log, tmpl: tmpl, css: css, js: js, now: d.Now}
+	icon, err := fs.ReadFile(assetFS, "assets/favicon.svg")
+	if err != nil {
+		return nil, err
+	}
+	h := &Handler{d: d, log: d.Log, tmpl: tmpl, css: css, js: js, icon: icon, now: d.Now}
 	if h.log == nil {
 		h.log = slog.Default()
 	}
@@ -157,6 +162,8 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /invite", h.inviteForm)
 	mux.HandleFunc("POST /invite", h.invite)
 	mux.HandleFunc("GET /assets/pages.css", h.stylesheet)
+	mux.HandleFunc("GET /assets/favicon.svg", h.favicon)
+	mux.HandleFunc("GET /favicon.ico", h.favicon)
 	mux.HandleFunc("GET /oauth/authorize", h.authorize)
 	mux.HandleFunc("GET /oauth/authorize/continue", h.authorizeContinue)
 	mux.HandleFunc("GET /oauth/end_session", h.endSession)
@@ -635,4 +642,12 @@ func (h *Handler) finishToken(w http.ResponseWriter, r *http.Request, page strin
 // from this principal.
 func sessionContext(r *http.Request, userID string) context.Context {
 	return auth.ContextWithPrincipal(r.Context(), auth.Principal{ID: userID, Type: auth.PrincipalUser})
+}
+
+// favicon serves the one icon of the service. It is an SVG with no script. The
+// same bytes answer GET /favicon.ico, so no binary icon file is necessary.
+func (h *Handler) favicon(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "image/svg+xml")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	_, _ = w.Write(h.icon)
 }
