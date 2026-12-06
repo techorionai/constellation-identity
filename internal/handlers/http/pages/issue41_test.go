@@ -1,13 +1,22 @@
 package pages_test
 
 import (
+	"bytes"
+	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/techorionai/constellation-platform-go/executor"
+
+	"github.com/techorionai/constellation-identity/internal/app/commands"
+	"github.com/techorionai/constellation-identity/internal/app/queries"
+	"github.com/techorionai/constellation-identity/internal/config"
 	"github.com/techorionai/constellation-identity/internal/handlers/http/pages"
+	"github.com/techorionai/constellation-identity/resources/test/mock"
 )
 
 const iconLink = `<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">`
@@ -25,7 +34,10 @@ func getIcon(t *testing.T, path string) *httptest.ResponseRecorder {
 
 // U4 and U5: the favicon routes give the same SVG with the same headers.
 func TestIssue41_U4_U5_Favicon(t *testing.T) {
-	var bodies []string
+	want, err := os.ReadFile("assets/favicon.svg")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, path := range []string{"/assets/favicon.svg", "/favicon.ico"} {
 		rec := getIcon(t, path)
 		if rec.Code != http.StatusOK {
@@ -37,10 +49,13 @@ func TestIssue41_U4_U5_Favicon(t *testing.T) {
 			!strings.Contains(hd.Get("Content-Security-Policy"), "img-src 'self'") {
 			t.Errorf("%s: headers = %v", path, hd)
 		}
-		bodies = append(bodies, rec.Body.String())
+		// The body is the embedded file, byte for byte.
+		if !bytes.Equal(rec.Body.Bytes(), want) {
+			t.Errorf("%s: body is not the bytes of assets/favicon.svg", path)
+		}
 	}
-	if bodies[0] != bodies[1] || !strings.HasPrefix(bodies[0], "<svg") {
-		t.Errorf("bodies differ or are not an SVG")
+	if !strings.HasPrefix(string(want), "<svg") {
+		t.Errorf("the icon file is not an SVG")
 	}
 }
 
@@ -53,19 +68,41 @@ func TestIssue41_U7_PasskeysOff(t *testing.T) {
 	}
 }
 
-// U8: the favicon routes use no page rate limit bucket.
+// U8: the favicon routes use no page rate limit bucket. The limiter denies
+// each call, so a route in a bucket would give 429. The control route /invite
+// uses a bucket and gives 429.
 func TestIssue41_U8_NoRateLimit(t *testing.T) {
-	h, err := pages.New(pages.Deps{})
+	rl := &mock.RateLimiter{Deny: true}
+	rules := config.DefaultRateRules()
+	for name, r := range rules {
+		r.Limit = 2
+		rules[name] = r
+	}
+	limits, err := commands.NewRateLimits(commands.RateLimitsDeps{Limiter: rl, Rules: rules})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := pages.New(pages.Deps{RateLimits: limits})
 	if err != nil {
 		t.Fatal(err)
 	}
 	routes := h.Routes()
-	for i := 0; i < 100; i++ {
-		rec := httptest.NewRecorder()
-		routes.ServeHTTP(rec, newRequest(http.MethodGet, "/favicon.ico", nil))
-		if rec.Code != http.StatusOK {
-			t.Fatalf("request %d: status = %d", i, rec.Code)
+	for i := 0; i < 5; i++ {
+		for _, path := range []string{"/favicon.ico", "/assets/favicon.svg"} {
+			rec := httptest.NewRecorder()
+			routes.ServeHTTP(rec, newRequest(http.MethodGet, path, nil))
+			if rec.Code != http.StatusOK {
+				t.Fatalf("%s request %d: status = %d", path, i, rec.Code)
+			}
 		}
+	}
+	if len(rl.Calls) != 0 {
+		t.Fatalf("the icon routes used the limiter: %+v", rl.Calls)
+	}
+	rec := httptest.NewRecorder()
+	routes.ServeHTTP(rec, newRequest(http.MethodGet, "/invite?token=x", nil))
+	if rec.Code != http.StatusTooManyRequests || len(rl.Calls) != 1 {
+		t.Fatalf("control: status = %d, calls = %d", rec.Code, len(rl.Calls))
 	}
 }
 
@@ -82,11 +119,45 @@ func TestIssue41_U3_Variants(t *testing.T) {
 	}
 }
 
-// U6: the login page has the icon link one time. The other pages use the same
-// header template, and the integration test I3 and the QA case E1 check them.
+// U6: the login page, the setup page with a valid token, and an error page
+// have the icon link one time.
 func TestIssue41_U6_IconLink(t *testing.T) {
-	if n := strings.Count(getIcon(t, "/login").Body.String(), iconLink); n != 1 {
-		t.Errorf("/login: icon link count = %d", n)
+	h, err := pages.New(pages.Deps{
+		CheckToken: executor.FuncWithReturn[queries.CheckOneTimeToken, bool](func(_ context.Context, q queries.CheckOneTimeToken) (bool, error) {
+			return q.Token == "good", nil
+		}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	routes := h.Routes()
+	for _, tc := range []struct {
+		path string
+		code int
+	}{
+		{"/login", http.StatusOK},
+		{"/setup?token=good", http.StatusOK},
+		{"/setup?token=bad", http.StatusBadRequest},
+	} {
+		rec := httptest.NewRecorder()
+		routes.ServeHTTP(rec, newRequest(http.MethodGet, tc.path, nil))
+		if rec.Code != tc.code {
+			t.Errorf("%s: status = %d, want %d", tc.path, rec.Code, tc.code)
+		}
+		if n := strings.Count(rec.Body.String(), iconLink); n != 1 {
+			t.Errorf("%s: icon link count = %d", tc.path, n)
+		}
+	}
+}
+
+// U9: the TOTP setup page keeps the policy with img-src 'self' data:, for the
+// QR code. The icon change does not remove data:.
+func TestIssue41_U9_TOTPSetupCSP(t *testing.T) {
+	routes, _ := passkeyPages(t, nil)
+	session := &http.Cookie{Name: pages.CookieName, Value: "session"} //nolint:gosec // G124: a request cookie has no attributes.
+	const want = "default-src 'none'; style-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+	if got := csp(t, routes, "/account/totp", session); got != want {
+		t.Errorf("CSP = %q, want %q", got, want)
 	}
 }
 

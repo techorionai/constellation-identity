@@ -15,7 +15,8 @@ import (
 func TestIssue41Integration(t *testing.T) {
 	observability()
 	h := &harness{env: testserver.NewEnv(t), ledger: &secretLedger{}, masterKey: testserver.MasterKey(t)}
-	a := h.start(t)
+	f := newFixture(t, h)
+	a := f.a
 	web := a.NewWeb()
 
 	// I1 and I2: the icon routes reach the pages router.
@@ -38,6 +39,23 @@ func TestIssue41Integration(t *testing.T) {
 	status(t, resp, http.StatusOK, "login")
 	assertPageHeaders(t, resp)
 	if csp := resp.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "img-src 'self'; form-action 'self'") {
+		t.Fatalf("CSP = %q", csp)
+	}
+	if !strings.Contains(string(body), `<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">`) {
+		t.Fatalf("login body has no icon link: %s", body)
+	}
+
+	// I3: the login page of an authorization request has the origin of the
+	// client in form-action, after img-src, and the icon link.
+	p := testserver.NewPKCE(t)
+	resp = web.Authorize(t, testserver.AuthorizeQuery("admin-ui", adminRedirect, mfaScope, p, nil))
+	loc := testserver.Location(t, resp)
+	if loc.Path != "/login" || loc.Query().Get("authRequest") == "" {
+		t.Fatalf("authorize: Location = %s", loc)
+	}
+	resp, body = web.Get(t, loc.RequestURI())
+	status(t, resp, http.StatusOK, "login with an authorization request")
+	if csp := resp.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "img-src 'self'; form-action 'self' https://admin.example.com;") {
 		t.Fatalf("CSP = %q", csp)
 	}
 	if !strings.Contains(string(body), `<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">`) {

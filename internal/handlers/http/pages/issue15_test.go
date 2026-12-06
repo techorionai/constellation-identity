@@ -12,6 +12,7 @@ import (
 
 	"github.com/techorionai/constellation-platform-go/executor"
 
+	adaptertotp "github.com/techorionai/constellation-identity/internal/adapters/totp"
 	"github.com/techorionai/constellation-identity/internal/app/commands"
 	"github.com/techorionai/constellation-identity/internal/app/queries"
 	"github.com/techorionai/constellation-identity/internal/config"
@@ -45,7 +46,7 @@ func passkeyPages(t *testing.T, limits *commands.RateLimits) (http.Handler, stri
 	}
 	users := mock.NewUsers()
 	cmd, err := commands.NewMFA(commands.MFADeps{TokenEvents: &mock.TokenEvents{},
-		Users: users, UserRoles: mock.NewUserRoles(users), Sessions: mock.NewSessions(), MFA: mfa, Passkeys: keys, WebAuthn: &mock.WebAuthn{},
+		Users: users, UserRoles: mock.NewUserRoles(users), Sessions: mock.NewSessions(), MFA: mfa, TOTP: adaptertotp.New(), Sealer: mock.Sealer{}, Issuer: "Constellation", Passkeys: keys, WebAuthn: &mock.WebAuthn{},
 		Ceremonies: mock.NewCeremonies(), PasskeysOn: true, Pending: pending, Setups: mock.NewSetups(), Failures: mock.NewFailures(),
 		Events: &mock.Events{}, Audit: &mock.Events{}, Tx: mock.Tx{}, MaxFailures: 10, FailureWindow: time.Minute,
 		Log: slog.New(slog.NewTextHandler(discardWriter{}, nil)),
@@ -128,6 +129,20 @@ func TestIssue15_U7_ContentSecurityPolicy(t *testing.T) {
 	if got := pages.ContentSecurityPolicyWithScript(""); strings.Contains(got, "unsafe") ||
 		got != "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" {
 		t.Errorf("policy = %q", got)
+	}
+}
+
+// Issue 41 U2: GET /login with passkeys on has the exact policy with the
+// script, the same origin, and the img-src of the icon.
+func TestIssue41_U2_LoginPasskeysOnCSP(t *testing.T) {
+	routes, _ := passkeyPages(t, nil)
+	want := pages.ContentSecurityPolicyWithScript("")
+	if got := csp(t, routes, "/login"); got != want || !strings.Contains(got, "img-src 'self'; form-action") {
+		t.Errorf("CSP = %q, want %q", got, want)
+	}
+	const withOrigin = "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self'; form-action 'self' https://client.example; base-uri 'none'; frame-ancestors 'none'"
+	if got := csp(t, routes, "/login?authRequest=ar-1"); got != withOrigin {
+		t.Errorf("CSP = %q, want %q", got, withOrigin)
 	}
 }
 

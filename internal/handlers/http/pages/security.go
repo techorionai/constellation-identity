@@ -8,8 +8,11 @@ import (
 	"strings"
 )
 
-// contentSecurityPolicy is the policy of every page. The pages have no
-// JavaScript and no inline style. The only image is the first-party favicon.
+// contentSecurityPolicy is the policy of every page that has no script. These
+// pages have no JavaScript and no inline style. The only image is the
+// first-party favicon. The pages of the passkeys use
+// contentSecurityPolicyWithScript. The TOTP setup page uses
+// contentSecurityPolicyWithImages.
 const contentSecurityPolicy = "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 
 // contentSecurityPolicyWithImages is the policy of the TOTP setup page. It lets
