@@ -201,10 +201,10 @@ Each change of an API token from active to revoked writes one CloudEvent to the 
 
 ### The internal token
 
-The service registers its event types with the events service. For this it makes one access token for itself, with no client row and no key pair. This is the only token that the service makes outside the token endpoint. It follows the rules of the token endpoint:
+The service registers its event types with the events service, and the command `identity invite` sends the invite email with the email service. For this it makes access tokens for itself, with no client row and no key pair. This is the only token that the service makes outside the token endpoint. It follows the rules of the token endpoint:
 
-- Claims: `iss`, `sub` and `client_id` `identity`, `principal_type` `service`, `app` `identity`, `aud` `events`, `scope` `events:event_type:register`, the times, and a new `jti` for each token. The header has `typ` `at+jwt`. The lifetime is 5 minutes. The service signs with the active signing key.
-- One audience and one scope. They are constants in the code. The source returns an error and no token for another audience or scope.
+- Claims: `iss`, `sub` and `client_id` `identity`, `principal_type` `service`, `app` `identity`, `aud` and `scope` from the allow-list below, the times, and a new `jti` for each token. The header has `typ` `at+jwt`. The lifetime is 5 minutes. The service signs with the active signing key.
+- One audience and one scope for each token. The allow-list is in the code: the audience `events` with the scope `events:event_type:register` (the event types), and the audience `email` with the scope `email:message:send` (the invite email). The source returns an error and no token for another pair. It keeps one token for each pair, so a token never goes to another audience.
 - Audit: for each token, the service writes the entry `identity:token:issue` before it uses the token. The actor is `identity`, type `service`. The details are `grant` `internal`, `clientId` `identity`, `audience`, `scopes`, `jti`, and `expiresAt`. If the write fails, there is no token and the registration tries again later.
 - Storage: the token stays in memory only, until 30 seconds before `exp`. It never goes to a log, a span, an error text, or a database row. The audit entry has the `jti`, never the token.
 - The client ID `identity` is reserved, so no client row can have the same `sub` (see `configuration.md`).

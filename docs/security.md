@@ -100,8 +100,8 @@ The writer takes the actor only from the authenticated principal of the context.
 | Admin API and account API | The token principal | The user, client, or agent of the token | None |
 | Page with an account session | The user of the session | The user, type `user` | None |
 | `AcceptInvite`, `CompleteSetup`, set password with a one-time link | None | `identity`, type `service` | `invite` or `setup`. The value `password_link` is reserved |
-| Subcommands `reset-mfa`, `assign-role`, and `revoke-role` | None | `identity`, type `service` | `cli` |
-| Internal token for the registration of the event types | None | `identity`, type `service` | None. `details.grant` is `internal` |
+| Subcommands `reset-mfa`, `assign-role`, `revoke-role`, and `invite` | None | `identity`, type `service` | `cli` |
+| Internal token for the registration of the event types and for the invite email | None | `identity`, type `service` | None. `details.grant` is `internal` |
 | Own manifest publish at the start, sync of the clients file | None | `identity`, type `service` | None |
 
 A page handler puts the user into the context only after it checked the session. The one-time link flows have no session, so `target` gives the user and `details.origin` gives the flow.
@@ -253,13 +253,15 @@ Each trusted proxy must append the address of its peer to `X-Forwarded-For`. It 
 
 ## The internal token of the identity service
 
-VISION 6.4 says that each service has a client row and a key pair. The identity service is the exception, because it is the token issuer and the root of trust. A client row and a client assertion for itself would need an exception to the rule that refuses `app: identity` for a service client. They would add a private key, a secret file, and a deploy setting with no gain. Instead, the service makes one internal token for the events service with the rules of the token endpoint:
+VISION 6.4 says that each service has a client row and a key pair. The identity service is the exception, because it is the token issuer and the root of trust. A client row and a client assertion for itself would need an exception to the rule that refuses `app: identity` for a service client. They would add a private key, a secret file, and a deploy setting with no gain. Instead, the service makes an internal token for the events service and for the email service with the rules of the token endpoint:
 
-- One audience (`events`) and one scope (`events:event_type:register`). Both are constants. The source refuses each other request.
+- One audience and one scope for each token. The allow-list has two pairs, both constants: the audience `events` with the scope `events:event_type:register`, and the audience `email` with the scope `email:message:send`. The source refuses each other request. It keeps one token for each pair. The scope `email:message:send` cannot read a message or change a sender rule.
 - One audit entry `identity:token:issue` for each token, before the token is used. The actor is `identity`, type `service`. If the entry cannot be written, there is no token.
 - The token is in memory only. It never goes to a log, a span, an error text, or a database row. A test checks the log, the audit stream, and the event stream for the token text.
 - The client ID `identity` is reserved. The clients file refuses it, and the admin API cannot make a client with it. So `sub` and `client_id` `identity` are unique in the audit entries of identity and of the events service.
-- The events service needs no change. It accepts the token like each service token.
+- The events service and the email service need no change. They accept the token like each service token. The email service matches the `app` claim `identity` with a sender rule, so an email admin must make a sender rule of the app `identity` for the sender address.
+
+
 
 ## Agents and token exchange
 

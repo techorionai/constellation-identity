@@ -67,6 +67,7 @@ Only the role `admin` holds `identity:admin`. A holder of `identity:client:write
 ## Users
 
 - `Users_create` returns 201 with the user and the invite. A duplicate email gives 409 `email_taken`. An email or a name that breaks the rules gives 422 `invalid_user`.
+- `Users_create` and `Invites_create` send no email. The invite link is in the answer only. The operator command `identity invite <email> [<app>:<role>]` makes the user, gives a role, and sends the invite email through the email service (see [configuration.md](configuration.md)).
 - `Invites_create` works only for a user with the status `invited`. A `disabled` user gives 409 `user_disabled`. An `active` user gives 409 `user_not_invited`. Slice 1 has no password reset by invite.
 - The last `active` user with `identity:admin` cannot be disabled and cannot lose `identity:admin`. The result is 409 `last_admin`. The count is the number of `active` users that have a role that is not pending and that grants `identity:admin` (any such role). The check and the change run in one transaction under `pg_advisory_xact_lock`, so two parallel changes cannot both pass.
 - Disabling a user revokes all sessions and refresh token families of the user, and deletes the unused invite tokens of the user.
@@ -89,7 +90,7 @@ The self-service operations are in [tokens.md](tokens.md).
 
 ## Agents
 
-An agent is a principal with roles. It belongs to one service client. The client can exchange a user token for a token with `act` = the agent. See [tokens.md](tokens.md).
+An agent is a principal with roles. An agent is not a user. It gets no invite and no email. Make an agent with `Agents_create`. It belongs to one service client. The client can exchange a user token for a token with `act` = the agent. See [tokens.md](tokens.md).
 
 | Operation | Success | Error codes |
 | --------- | ------- | ----------- |
