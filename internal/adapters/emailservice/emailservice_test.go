@@ -154,6 +154,18 @@ func TestIssue43_U12_ErrorMapping(t *testing.T) {
 	}
 }
 
+// Issue43_R5: a deadline error maps to ErrUnavailable.
+func TestIssue43_R5_DeadlineExceeded(t *testing.T) {
+	f := newFakeService(t)
+	f.answer(202, `{"id":"7b1f6a3e-0a5e-4a53-9a39-0d0a4e3d2c11","status":"queued"}`)
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+	err := newAdapter(t, f, "").Send(ctx, testInvite)
+	if !errors.Is(err, invitemail.ErrUnavailable) {
+		t.Fatalf("err = %v, want ErrUnavailable", err)
+	}
+}
+
 // Issue43_U13: the status suppressed in a 202 answer gives ErrSuppressed.
 func TestIssue43_U13_Suppressed(t *testing.T) {
 	f := newFakeService(t)

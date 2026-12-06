@@ -260,8 +260,9 @@ VISION 6.4 says that each service has a client row and a key pair. The identity 
 - The token is in memory only. It never goes to a log, a span, an error text, or a database row. A test checks the log, the audit stream, and the event stream for the token text.
 - The client ID `identity` is reserved. The clients file refuses it, and the admin API cannot make a client with it. So `sub` and `client_id` `identity` are unique in the audit entries of identity and of the events service.
 - The events service and the email service need no change. They accept the token like each service token. The email service matches the `app` claim `identity` with a sender rule, so an email admin must make a sender rule of the app `identity` for the sender address.
-
-
+- The invite link goes only to the email service, or to stdout with `identity invite --print-link`. The command never writes it to a log or to stderr.
+- The email service keeps the message content, with the invite link, for its retention period. The invite link is valid for one use and ends at its expiry time. A new invite for the same user deletes the unused links.
+- The audit entry `identity:invite:create` of the CLI path has the detail `inviteId`. It is a random UUID that links the audit entry to the log record `identity.invite.created`. It is not part of the link and is not a secret.
 
 ## Agents and token exchange
 

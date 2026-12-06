@@ -103,6 +103,9 @@ func runInvite(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "invite failed: %s\n", inviteErrorText(err, cfg.Email.From))
 		return 1
 	}
+	if *name != "" && !res.New {
+		_, _ = fmt.Fprintln(stderr, "note: the user exists, so --name is ignored and the name does not change")
+	}
 	switch {
 	case *printLink:
 		_, _ = fmt.Fprintln(stdout, res.Link)

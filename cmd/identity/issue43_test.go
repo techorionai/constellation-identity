@@ -74,14 +74,14 @@ func TestIssue43_U18_ErrorText(t *testing.T) {
 	}
 }
 
-// Issue43_U19: the usage text of the package has the invite line.
+// Issue43_U19: the command with no argument gives the usage line with invite.
 func TestIssue43_U19_UsageText(t *testing.T) {
-	src, err := readFile("main.go")
-	if err != nil {
-		t.Fatal(err)
+	code, _, errOut := runInviteArgs()
+	if code != 2 {
+		t.Fatalf("exit = %d, want 2", code)
 	}
-	if !strings.Contains(src, "identity invite [--name <name>] [--timeout <duration>] [--print-link] <email> [<app>:<role>]") {
-		t.Fatal("main.go has no invite line in the usage text")
+	if !strings.Contains(errOut, "identity invite [--name <name>] [--timeout <duration>] [--print-link] <email> [<app>:<role>]") {
+		t.Fatalf("stderr = %q, want the invite usage line", errOut)
 	}
 }
 

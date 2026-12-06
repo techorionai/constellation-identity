@@ -119,7 +119,8 @@ func mapError(err error) error {
 	switch {
 	case errors.Is(err, email.ErrSenderNotAllowed):
 		kind = invitemail.ErrSenderNotAllowed
-	case errors.Is(err, email.ErrUnavailable), errors.Is(err, email.ErrIdempotencyInProgress):
+	case errors.Is(err, email.ErrUnavailable), errors.Is(err, email.ErrIdempotencyInProgress),
+		errors.Is(err, context.DeadlineExceeded):
 		kind = invitemail.ErrUnavailable
 	default:
 		kind = invitemail.ErrRejected

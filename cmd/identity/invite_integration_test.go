@@ -172,6 +172,9 @@ func TestIssue43_InviteCommand(t *testing.T) {
 		if len(sends) != 2 || sends[0].IdempotencyKey == sends[1].IdempotencyKey {
 			t.Fatalf("I2: sends = %d", len(sends))
 		}
+		if strings.Contains(errOut, "--name is ignored") {
+			t.Fatalf("I2: note without --name: %q", errOut)
+		}
 		second := linkOf(t, sends[1])
 		if inviteLinkWorks(t, e, first) || !inviteLinkWorks(t, e, second) {
 			t.Fatal("I2: the first link must fail and the second link must work")
@@ -181,6 +184,10 @@ func TestIssue43_InviteCommand(t *testing.T) {
 		}
 		if e.count(t, roleRows, "new@example.com", "testapp", "agent") != 1 {
 			t.Fatal("I2: the role row count changed")
+		}
+		code, out, errOut = cli("invite", "--name", "Other", "new@example.com")
+		if code != 0 || out != "invited again" || !strings.Contains(errOut, "--name is ignored") {
+			t.Fatalf("R3: exit = %d, stdout = %q, stderr = %q", code, out, errOut)
 		}
 		// The token for the email service is kept in the process of one run only.
 		// Each run makes its own token and its own entry.
