@@ -12,6 +12,14 @@ To get the link, run the subcommand `setup-link`. It needs the same database con
 docker compose exec identity /identity setup-link
 ```
 
+In Git Bash on Windows, put `MSYS_NO_PATHCONV=1` before `docker`. Git Bash changes the argument `/identity` to a Windows path, and the command fails without it:
+
+```sh
+MSYS_NO_PATHCONV=1 docker compose exec identity /identity setup-link
+```
+
+Use the same prefix for each `docker compose exec` command of this page. See [Run a command](configuration.md#run-a-command) for all forms.
+
 ```txt
 <IDENTITY_ISSUER>/setup?token=<value>
 ```
@@ -24,7 +32,7 @@ Each run of `setup-link` deletes the unused setup tokens and makes a new one. Th
 2. Enter the email, the name, and the password two times. The password has 12 to 128 characters.
 3. Submit the form. The service makes the account with the role `identity:admin` and logs you in.
 
-The service sends the first admin to the TOTP setup page (`/account/totp?required=1`), because the rule "MFA for admins" is on by default (`IDENTITY_MFA__REQUIRE_FOR_ADMINS`). Scan the QR code with an authenticator app, enter the first code, and save the 10 recovery codes. An admin with no TOTP gets no authorization code and no refresh token. If you lose the device and the recovery codes, run `identity reset-mfa <email>`.
+The service sends the first admin to the TOTP setup page (`/account/totp?required=1`), because the rule "MFA for admins" is on by default (`IDENTITY_MFA__REQUIRE_FOR_ADMINS`). Scan the QR code with an authenticator app, enter the first code, and save the 10 recovery codes. An admin with no TOTP gets no authorization code and no refresh token. If you lose the device and the recovery codes, run `identity reset-mfa <email>`. See [Run a command](configuration.md#run-a-command) for how to run it.
 
 Do this at once. The link ends after `IDENTITY_SETUP__TTL` (24 hours by default). The link works one time. A link that was used or that has ended gives an error page.
 
@@ -35,7 +43,7 @@ Anyone who has the link can make the first admin account. Do not put the output 
 If the link ended or you lost it, run the subcommand `setup-link` again:
 
 ```sh
-/identity setup-link
+docker compose exec identity /identity setup-link
 ```
 
 If an admin exists, `setup-link` prints an error and exits with code 1.
@@ -47,26 +55,36 @@ A restart of the service after the link ended makes a new token and writes a new
 The service can log users in with a Google account or a Microsoft work account. A user links the account on `/account/security`, or accepts an invite with it. There is no sign-up with an upstream account.
 
 1. Register the redirect URI at the provider. It is `<IDENTITY_ISSUER>/login/oidc/google/callback` or `<IDENTITY_ISSUER>/login/oidc/microsoft/callback`. A change of the issuer changes the redirect URI.
-2. Google: make an OAuth client of the type web application. The scopes are `openid`, `email`, and `profile`. Set `IDENTITY_IDP__GOOGLE__CLIENT_ID`. To limit the login to your domains, set `IDENTITY_IDP__GOOGLE__ALLOWED_DOMAINS`.
-3. Microsoft: make an app registration for accounts in an organizational directory only. Add a client secret. In the token configuration, add the optional claims `email` and `xms_edov` to the ID token. Without `xms_edov`, the invite with Microsoft fails, and the login of a linked user still works. Set `IDENTITY_IDP__MICROSOFT__CLIENT_ID`, and `IDENTITY_IDP__MICROSOFT__TENANT` (a tenant GUID, or `organizations` for all work and school accounts).
-4. Store the client secret. The value comes from stdin and is not in the process list:
+   - Google: make an OAuth client of the type web application. The scopes are `openid`, `email`, and `profile`.
+   - Microsoft: make an app registration for accounts in an organizational directory only. Add a client secret. In the token configuration, add the optional claims `email` and `xms_edov` to the ID token. Without `xms_edov`, the invite with Microsoft fails, and the login of a linked user still works.
+2. Start the service with no client ID of the provider.
+3. Store the client secret. The value comes from stdin and is not in the process list. `-T` is necessary for the pipe. In Git Bash on Windows, put `MSYS_NO_PATHCONV=1` directly before `docker`:
 
    ```sh
-   identity set-idp-secret google
-   identity set-idp-secret microsoft
+   read -rs S && printf '%s\n' "$S" | docker compose exec -T identity /identity set-idp-secret google
+   unset S
    ```
 
-5. Start the service. If a provider has a client ID and no stored secret, the service does not start and logs `identity.idp.secret_missing`.
+   ```sh
+   read -rs S && printf '%s\n' "$S" | docker compose exec -T identity /identity set-idp-secret microsoft
+   unset S
+   ```
+
+4. Set the client ID and restart the service.
+   - Google: set `IDENTITY_IDP__GOOGLE__CLIENT_ID`. To limit the login to your domains, set `IDENTITY_IDP__GOOGLE__ALLOWED_DOMAINS`.
+   - Microsoft: set `IDENTITY_IDP__MICROSOFT__CLIENT_ID` and `IDENTITY_IDP__MICROSOFT__TENANT` (a tenant GUID, or `organizations` for all work and school accounts).
+
+If a provider has a client ID and no stored secret, the service does not start and logs `identity.idp.secret_missing`. To recover, delete the client ID and restart the service. Then store the secret and set the client ID again. See [Run a command](configuration.md#run-a-command) for the `docker compose run` form, which works when the service does not run.
 
 ## Next step
 
 Log in at `<IDENTITY_ISSUER>/login`. The first admin has only the role `identity:admin`. To give a role of another app, publish its manifest first. An app publishes it when the app starts. Then run this command:
 
 ```sh
-identity assign-role <email> <app>:<role>
+docker compose exec identity /identity assign-role <email> <app>:<role>
 ```
 
-Then log in again in the app, because a refresh does not add the new role to a token. Use `identity list-roles <email>` to see the roles and `identity revoke-role <email> <app>:<role>` to remove one. See [configuration.md](configuration.md) for the details.
+Then log in again in the app, because a refresh does not add the new role to a token. Use `identity list-roles <email>` to see the roles and `identity revoke-role <email> <app>:<role>` to remove one. See [Run a command](configuration.md#run-a-command) for how to run these commands, and [configuration.md](configuration.md) for the details.
 
 ## Add users
 
