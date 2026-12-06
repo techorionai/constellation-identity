@@ -9,7 +9,7 @@ The log never has the setup link or the token, because a person who can read the
 To get the link, run the subcommand `setup-link`. It needs the same database config as the server. It prints the link to standard output only:
 
 ```sh
-docker compose exec identity identity setup-link
+docker compose exec identity /identity setup-link
 ```
 
 ```txt
@@ -35,7 +35,7 @@ Anyone who has the link can make the first admin account. Do not put the output 
 If the link ended or you lost it, run the subcommand `setup-link` again:
 
 ```sh
-identity setup-link
+/identity setup-link
 ```
 
 If an admin exists, `setup-link` prints an error and exits with code 1.
@@ -67,3 +67,23 @@ identity assign-role <email> <app>:<role>
 ```
 
 Then log in again in the app, because a refresh does not add the new role to a token. Use `identity list-roles <email>` to see the roles and `identity revoke-role <email> <app>:<role>` to remove one. See [configuration.md](configuration.md) for the details.
+
+## Add users
+
+After the first admin exists, add more people with the command `invite`. Run it in the identity container:
+
+```sh
+docker compose exec identity /identity invite <email> [<app>:<role>]
+```
+
+The command makes the user, gives the optional role, and sends an email with the invite link. The user opens the link and sets a password. The role must be in a published manifest, so start the app first.
+
+Before the first invite, do these steps:
+
+1. Set `IDENTITY_EMAIL__URL` and `IDENTITY_EMAIL__FROM` for identity (see [configuration.md](configuration.md)).
+2. Make a sender rule of the app `identity` for the `IDENTITY_EMAIL__FROM` address in the email service. Without it, the email service refuses the send.
+3. Start the identity service one time, so that an active signing key exists.
+
+If the email cannot be sent, the user and the invite stay. Run the command again to send a new link. The old link stops to work. For an install with no email service, use `--print-link`. The command then prints the link, and you give it to the user yourself.
+
+An agent is not a user and gets no invite. Make an agent with the admin API (`Agents_create`).

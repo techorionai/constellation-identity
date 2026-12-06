@@ -5,7 +5,7 @@ The service follows the hexagonal architecture guide of the planner repository. 
 ## Layout
 
 ```txt
-cmd/identity/main.go            Starts the service. Subcommands "healthcheck", "rotate-signing-keys", "setup-link", "unlock-login", "reset-mfa", "set-idp-secret", "assign-role", "revoke-role", and "list-roles".
+cmd/identity/main.go            Starts the service. Subcommands "healthcheck", "rotate-signing-keys", "setup-link", "unlock-login", "reset-mfa", "set-idp-secret", "assign-role", "revoke-role", "list-roles", and "invite".
 api/openapi/                    Constellation.Identity.openapi.yaml, identity-manifest.json, CONTRACTS_VERSION
 internal/domain/                Pure types and rules (signing keys, clients, manifests, roles, assertions, scopes)
 internal/ports/<port>/          Interfaces
@@ -15,6 +15,7 @@ internal/adapters/jose/         Adapters of the ports "tokensigner", "tokenverif
 internal/adapters/argon2/       Adapter of the port "passwordhasher" (argon2id, NFC, hash slots)
 internal/adapters/valkey/       Adapters of the ports "loginlimiter" (login failure counters), "ratelimit" (request counters), "authflow" (auth requests, codes, used-code markers), and "idpflow" (upstream flow records)
 internal/adapters/oidc/         Adapter of the port "upstreamidp" (go-oidc and x/oauth2)
+internal/adapters/emailservice/ Adapter of the port "invitemail" (the email client of platform-go)
 internal/app/{commands,queries} Use cases with platform-go executors and decorators
 internal/app/keys/              Key manager and in-memory key cache
 internal/handlers/http/         Generated server (gen/), handlers
@@ -74,6 +75,7 @@ If the transaction fails, the old keys stay, and the next pass deletes the new s
 | Passkeys and WebAuthn user handles (table `webauthn_credentials`, column `users.webauthn_user_handle`) | `internal/ports/passkeys` | `internal/adapters/postgres` |
 | WebAuthn ceremonies | `internal/ports/webauthn` | `internal/adapters/webauthn` (`github.com/go-webauthn/webauthn`) |
 | Security notices | `internal/ports/securitynotices` | `internal/adapters/securitynotices` (log only) |
+| Invite email | `internal/ports/invitemail` | `internal/adapters/emailservice` on `clients/email` of `platform-go` (content send, `Idempotency-Key` is the invite ID). Only the command `identity invite` uses it. |
 | Audit entries | `audit.Writer` of `platform-go` (`audit/postgres`) | Table `platform_audit_outbox`, relay `audit`, Valkey stream `audit.stream:identity` |
 | Links to upstream accounts (table `identity_links`) | `internal/ports/identitylinks` | `internal/adapters/postgres` |
 | Upstream `auth_time` flag (columns `sessions.upstream_auth_valid` and `refresh_token_families.upstream_auth_valid`, table `upstream_auth_tokens`, migration `0015`) | `internal/ports/sessions` | `internal/adapters/postgres` |
@@ -81,7 +83,7 @@ If the transaction fails, the old keys stay, and the next pass deletes the new s
 | Records of the upstream flows | `internal/ports/idpflow` | `internal/adapters/valkey` (`SET`, `GETDEL`) |
 | Client secrets of the upstream providers | `internal/ports/idpsecrets` | `internal/adapters/secrets` (`platform-go` `secrets.Service`) |
 
-The port `securitynotices` has one method, `NotifyUser`. The service has no email channel yet, so the adapter writes one log record for each notice. R12 replaces the adapter. The commands do not change.
+The port `securitynotices` has one method, `NotifyUser`. The security notices have no email channel yet, so the adapter writes one log record for each notice. R12 replaces the adapter. The commands do not change. The only email that the service sends is the invite email of the command `identity invite`, through the port `invitemail`. The token for the email service comes from the internal token source with the audience `email` and the scope `email:message:send`.
 
 The audit entries do not use a port of the service. Each command that changes data gets the `audit.Writer` of `platform-go`. The command calls it in the transaction of the change. The writer inserts one row into the table `platform_audit_outbox`. If the insert fails, the transaction rolls back and the request gets 503. The audit relay (`outbox.Relay` with the name `audit`) reads the unpublished rows and adds each entry to the Valkey stream `audit.stream:identity`. The transactor wakes the relay after the commit. The relay also polls each second. Only the audit service reads the stream. The retention jobs `audit_outbox` and `audit_stream` delete the old rows and trim the stream. The migrations of the audit outbox run before the migrations of the service. The `clientinfo` middleware of `platform-go` puts the client IP and the user agent into the context of each request. The writer copies them and the request ID into the entry. See [security.md](security.md) for the entries.
 
