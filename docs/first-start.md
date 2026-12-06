@@ -12,6 +12,12 @@ To get the link, run the subcommand `setup-link`. It needs the same database con
 docker compose exec identity /identity setup-link
 ```
 
+The command prints:
+
+```txt
+<IDENTITY_ISSUER>/setup?token=<value>
+```
+
 In Git Bash on Windows, put `MSYS_NO_PATHCONV=1` before `docker`. Git Bash changes the argument `/identity` to a Windows path, and the command fails without it:
 
 ```sh
@@ -19,10 +25,6 @@ MSYS_NO_PATHCONV=1 docker compose exec identity /identity setup-link
 ```
 
 Use the same prefix for each `docker compose exec` command of this page. See [Run a command](configuration.md#run-a-command) for all forms.
-
-```txt
-<IDENTITY_ISSUER>/setup?token=<value>
-```
 
 Each run of `setup-link` deletes the unused setup tokens and makes a new one. Thus only the link of the last run works. Each run also writes the audit entry `identity:setup:link_create` with the actor `identity` and `details.origin` `cli`. The entry has the expiry time and never the link or the token.
 
@@ -58,7 +60,7 @@ The service can log users in with a Google account or a Microsoft work account. 
    - Google: make an OAuth client of the type web application. The scopes are `openid`, `email`, and `profile`.
    - Microsoft: make an app registration for accounts in an organizational directory only. Add a client secret. In the token configuration, add the optional claims `email` and `xms_edov` to the ID token. Without `xms_edov`, the invite with Microsoft fails, and the login of a linked user still works.
 2. Start the service with no client ID of the provider.
-3. Store the client secret. The value comes from stdin and is not in the process list. `-T` is necessary for the pipe. In Git Bash on Windows, put `MSYS_NO_PATHCONV=1` directly before `docker`:
+3. Store the client secret. The value comes from stdin and is not in the process list. `-T` is necessary for the pipe. In Git Bash on Windows, put `MSYS_NO_PATHCONV=1` directly before `docker`. See [Run a command](configuration.md#run-a-command) for the Git Bash form of the pipe:
 
    ```sh
    read -rs S && printf '%s\n' "$S" | docker compose exec -T identity /identity set-idp-secret google
@@ -70,11 +72,11 @@ The service can log users in with a Google account or a Microsoft work account. 
    unset S
    ```
 
-4. Set the client ID and restart the service.
+4. Set the client ID and recreate the service with `docker compose up -d identity`. The command `docker compose restart identity` does not read a changed `compose.yaml` or `.env` file.
    - Google: set `IDENTITY_IDP__GOOGLE__CLIENT_ID`. To limit the login to your domains, set `IDENTITY_IDP__GOOGLE__ALLOWED_DOMAINS`.
    - Microsoft: set `IDENTITY_IDP__MICROSOFT__CLIENT_ID` and `IDENTITY_IDP__MICROSOFT__TENANT` (a tenant GUID, or `organizations` for all work and school accounts).
 
-If a provider has a client ID and no stored secret, the service does not start and logs `identity.idp.secret_missing`. To recover, delete the client ID and restart the service. Then store the secret and set the client ID again. See [Run a command](configuration.md#run-a-command) for the `docker compose run` form, which works when the service does not run.
+If a provider has a client ID and no stored secret, the service does not start and logs `identity.idp.secret_missing`. To recover, delete the client ID and recreate the service with `docker compose up -d identity`. Then store the secret and set the client ID again. See [Run a command](configuration.md#run-a-command) for the `docker compose run` form, which works when the service does not run.
 
 ## Next step
 

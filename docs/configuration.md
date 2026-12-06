@@ -161,7 +161,7 @@ The service never makes new keys silently after a master key change. To recover 
 docker compose run --rm --no-deps identity rotate-signing-keys --force
 ```
 
-The service does not run in this case, so `docker compose exec` fails. The `run` form starts a new container. On a host that has the binary, run `identity rotate-signing-keys --force` with the same environment variables as the service. See [Run a command](#run-a-command).
+The service does not run in this case, so `docker compose exec` fails. The `run` form starts a new container. PostgreSQL (the service `postgres` in `constellation-deploy`) must run, because `--no-deps` does not start it. If it is down, the command fails with `postgres: cannot connect`. On a host that has the binary, run `identity rotate-signing-keys --force` with the same environment variables as the service. See [Run a command](#run-a-command).
 
 The command uses the same environment variables as the service. It deletes all signing keys and their secrets, and makes one new active key. All tokens that the old keys signed become invalid, and users must log in again. Without `--force`, the command prints what it will do and exits with code 2.
 
