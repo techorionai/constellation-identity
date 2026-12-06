@@ -82,8 +82,10 @@ A bucket that fails closed gives a 503 when Valkey does not answer. The log reco
 A person can lock out a user with failed logins for the email of that user. An operator removes the lock of one email with the subcommand:
 
 ```sh
-identity unlock-login <email>
+docker compose exec identity /identity unlock-login <email>
 ```
+
+See [Run a command](configuration.md#run-a-command) for the other forms.
 
 The command normalizes the email in the same way as the login. It deletes the failure counter of the email in Valkey and does not change the counters of the IPs. It also writes the audit entry `identity:login:unlock` in PostgreSQL, so it needs the database variables `IDENTITY_DATABASE__*` and runs the migrations first. It writes `unlocked` or `not locked` to standard output and exits with code 0. A Valkey error or a database error gives exit code 1. A wrong number of arguments gives exit code 2. The command writes the log event `identity.login.unlocked` with no email.
 

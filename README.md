@@ -21,6 +21,7 @@ Keep the master key. If it is lost, the signing keys are lost. See [docs/configu
 
 ## Documentation
 
+- [First start](docs/first-start.md)
 - [Configuration](docs/configuration.md)
 - [Architecture](docs/architecture.md)
 - [Development](docs/development.md)

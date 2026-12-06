@@ -158,10 +158,50 @@ the active signing key does not decrypt with the master key `<id>`. Use the mast
 The service never makes new keys silently after a master key change. To recover without the old master key, run:
 
 ```sh
-identity rotate-signing-keys --force
+docker compose run --rm --no-deps identity rotate-signing-keys --force
 ```
 
+The service does not run in this case, so `docker compose exec` fails. The `run` form starts a new container. PostgreSQL (the service `postgres` in `constellation-deploy`) must run, because `--no-deps` does not start it. If it is down, the command fails with `postgres: cannot connect`. On a host that has the binary, run `identity rotate-signing-keys --force` with the same environment variables as the service. See [Run a command](#run-a-command).
+
 The command uses the same environment variables as the service. It deletes all signing keys and their secrets, and makes one new active key. All tokens that the old keys signed become invalid, and users must log in again. Without `--force`, the command prints what it will do and exits with code 2.
+
+## Run a command
+
+The image has no shell, and the binary is at `/identity`. Each command in the table below is `identity <command>`. Use one of these forms:
+
+1. Compose, service runs. Run the command in the running identity container. `exec` does not use the entrypoint, so use the full path `/identity`:
+
+   ```sh
+   docker compose exec identity /identity <command>
+   ```
+
+2. Compose, service does not run or restarts again and again (for example after a lost master key). `exec` needs a running container. Use `run`. It starts a new container with the configuration of the service and the entrypoint `/identity`:
+
+   ```sh
+   docker compose run --rm --no-deps identity <command>
+   ```
+
+3. Git Bash on Windows. Git Bash changes an argument that starts with `/` to a Windows path. Put `MSYS_NO_PATHCONV=1` directly before `docker`, also after a `|`. The `run` form has no such argument and needs no prefix:
+
+   ```sh
+   MSYS_NO_PATHCONV=1 docker compose exec identity /identity <command>
+   ```
+
+4. Host with the binary. Run `identity <command>` with the same environment variables as the service.
+
+A command that reads stdin (`set-idp-secret`) needs `-T` after `exec` or `run`. This form keeps the secret out of the process list and the shell history:
+
+```sh
+read -rs S && printf '%s\n' "$S" | docker compose exec -T identity /identity set-idp-secret google
+unset S
+```
+
+In Git Bash on Windows:
+
+```sh
+read -rs S && printf '%s\n' "$S" | MSYS_NO_PATHCONV=1 docker compose exec -T identity /identity set-idp-secret google
+unset S
+```
 
 ## Commands
 
