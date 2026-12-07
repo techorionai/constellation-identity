@@ -34,6 +34,8 @@ type doneEnv struct {
 	admin bool
 	// totp turns on TOTP for the user.
 	totp bool
+	// recoveryOnly gives the user unused recovery codes and no other factor.
+	recoveryOnly bool
 	// passkeys is the number of stored passkeys of the user.
 	passkeys int
 	// passkeysOn turns on the passkeys.
@@ -60,7 +62,7 @@ func (e doneEnv) handler(t *testing.T) http.Handler {
 				return queries.SessionResult{}, queries.ErrNoSession
 			}
 			return queries.SessionResult{
-				Session: domain.Session{ID: "s1", UserID: testUser, AuthTime: time.Now()},
+				Session: domain.Session{ID: "s1", UserID: testUser, AuthTime: time.Now(), AuthMethods: []string{domain.AMRMFA}},
 				User:    domain.User{ID: testUser, Email: "a@example.com", Name: "A"},
 			}, nil
 		}),
@@ -78,6 +80,9 @@ func (e doneEnv) handler(t *testing.T) http.Handler {
 		repo.Passkeys = keys
 		if e.totp {
 			repo.TOTP[testUser] = domain.TOTPRecord{UserID: testUser, CreatedAt: time.Now()}
+		}
+		if e.recoveryOnly {
+			repo.Codes[testUser] = map[string]*time.Time{"hash-1": nil}
 		}
 		sessions := mock.NewSessions()
 		sessions.Rows["s1"] = domain.Session{ID: "s1", UserID: testUser, AuthTime: time.Now()}
@@ -288,6 +293,29 @@ func TestIssue49_U14_PasskeysContinue(t *testing.T) {
 	mustNotContain(t, withAuth, link)
 	_, withReturn := doneEnv{passkeys: 1, passkeysOn: true}.get(t, "/account/passkeys?return_to=%2Faccount%2Fsecurity")
 	mustNotContain(t, withReturn, link)
+}
+
+// U14 (regeneration): the page of new recovery codes after a regeneration has
+// no link "Continue" to the "what next" page.
+func TestIssue49_U14_RegenerationNoContinue(t *testing.T) {
+	routes := doneEnv{totp: true}.handler(t)
+	req := newRequest(http.MethodPost, "/account/recovery-codes", nil)
+	req.AddCookie(sessionCookie())
+	rec := httptest.NewRecorder()
+	routes.ServeHTTP(rec, req)
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST /account/recovery-codes: %d %s", rec.Code, body)
+	}
+	mustContain(t, body, "Recovery codes")
+	mustNotContain(t, body, `href="/login/done"`, ">Continue<")
+}
+
+// R2: a user with only unused recovery codes sees the text to add a second
+// factor, not an empty section.
+func TestIssue49_R2_RecoveryCodesOnly(t *testing.T) {
+	_, body := doneEnv{recoveryOnly: true}.get(t, "/login/done")
+	mustContain(t, body, "Add TOTP or a passkey to protect your account.")
 }
 
 // U15: the style sheet has the rules of the notice and of the link list.

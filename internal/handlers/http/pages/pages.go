@@ -581,11 +581,12 @@ func (h *Handler) doneFactor(r *http.Request, userID string, v *view) {
 		return
 	}
 	v.ShowFactor = true
-	v.HasFactor = st.State.Enabled()
 	v.TOTPOn = st.State.HasTOTP
 	v.MFARequired = st.Required
 	v.PasskeyOn = h.passkeysOn()
 	v.PasskeyCount = st.State.AcceptedPasskeys()
+	// Unused recovery codes alone do not count: the page prints no text for them.
+	v.HasFactor = v.TOTPOn || v.PasskeyCount > 0
 }
 
 func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
