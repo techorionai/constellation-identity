@@ -9,7 +9,7 @@ import (
 
 // U4: a value of zero or less gives the default.
 func TestIssue51_U4_CallLimit(t *testing.T) {
-	for in, want := range map[time.Duration]time.Duration{0: 5 * time.Second, -time.Second: 5 * time.Second, 3 * time.Second: 3 * time.Second} {
+	for in, want := range map[time.Duration]time.Duration{0: DefaultCallTimeout, -time.Second: DefaultCallTimeout, 3 * time.Second: 3 * time.Second} {
 		if got := callLimit(in); got != want {
 			t.Errorf("callLimit(%s) = %s, want %s", in, got, want)
 		}
