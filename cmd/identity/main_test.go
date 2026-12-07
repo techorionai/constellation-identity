@@ -168,3 +168,24 @@ func TestIssue37_R2_RoleErrorText(t *testing.T) {
 		t.Fatalf("other not found error: %q", got)
 	}
 }
+
+// Issue51_U6: a value of IDENTITY_VALKEY_CALL_TIMEOUT out of the range stops the
+// start before any connection.
+func TestIssue51_U6_ValkeyCallTimeoutStartup(t *testing.T) {
+	t.Setenv("IDENTITY_ISSUER", "https://id.example.com")
+	t.Setenv("IDENTITY_DATABASE__URL", "postgres://u:p@localhost/identity")
+	t.Setenv("IDENTITY_DATABASE__NAME", "identity")
+	t.Setenv("IDENTITY_VALKEY__ADDRESS", "localhost:6379")
+	t.Setenv("IDENTITY_VALKEY__KEY_PREFIX", "identity")
+	t.Setenv("IDENTITY_SECRETS__MASTER_KEY", "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
+	t.Setenv("IDENTITY_SECRETS__MASTER_KEY_ID", "k1")
+	t.Setenv("IDENTITY_EVENTS__URL", "https://events.example.com")
+	t.Setenv("IDENTITY_VALKEY_CALL_TIMEOUT", "9s")
+	var out, errOut bytes.Buffer
+	if got := run(nil, &out, &errOut); got != 1 {
+		t.Fatalf("exit = %d, want 1", got)
+	}
+	if !strings.Contains(errOut.String(), "IDENTITY_VALKEY_CALL_TIMEOUT") {
+		t.Fatalf("stderr = %q", errOut.String())
+	}
+}

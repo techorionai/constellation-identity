@@ -325,9 +325,10 @@ func TestRateLimitIntegration(t *testing.T) {
 	})
 
 	// I4: a stall of Valkey gives the 503 page, and the log record has the cause
-	// and the elapsed time.
+	// and the elapsed time. The limit of one call is 1 second, so that a pause of
+	// 3 seconds is longer than the limit (Issue51_I4).
 	t.Run("Issue39_I4_valkey_stall_cause", func(t *testing.T) {
-		vk, a := h.startRL(t)
+		vk, a := h.startRL(t, testserver.WithConfigure(func(c *config.Config) { c.ValkeyCallTimeout = time.Second }))
 		admin := vk.Admin(t)
 		if err := admin.Do(ctx, admin.B().Arbitrary("CLIENT", "PAUSE").Args("3000", "ALL").Build()).Error(); err != nil {
 			t.Fatal(err)
@@ -351,12 +352,40 @@ func TestRateLimitIntegration(t *testing.T) {
 			}
 			found = true
 			ms, _ := r["elapsed_ms"].(float64)
-			if r["cause"] != "timeout" || ms < 2000 || r["fail_open"] != false {
+			if r["cause"] != "timeout" || ms < 1000 || r["fail_open"] != false {
 				t.Fatalf("record = %v", r)
 			}
 		}
 		if !found {
 			t.Fatal("no record identity.rate_limit.unavailable")
+		}
+	})
+
+	// Issue51_I5: with the default limit of 5 seconds, a stall of 3 seconds gives
+	// no 503 at /oauth/authorize and no record of an unavailable store.
+	t.Run("Issue51_I5_default_limit_survives_stall", func(t *testing.T) {
+		vk := containers.Valkey(t, containers.WithValkeyImage(testserver.ValkeyImage))
+		f := newFixtureOn(t, func(t *testing.T, opts ...testserver.Option) *app { return h.startOn(t, vk, opts...) })
+		a := f.a
+		admin := vk.Admin(t)
+		if err := admin.Do(ctx, admin.B().Arbitrary("CLIENT", "PAUSE").Args("3000", "ALL").Build()).Error(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			_ = admin.Do(context.Background(), admin.B().Arbitrary("CLIENT", "UNPAUSE").Build()).Error()
+		})
+		q := testserver.AuthorizeQuery(demoUI.ID, demoRedirect, demoScope, testserver.NewPKCE(t), nil)
+		resp := a.NewWeb().Authorize(t, q)
+		if resp.StatusCode == http.StatusServiceUnavailable {
+			t.Fatal("GET /oauth/authorize gave 503 during a stall of 3 seconds")
+		}
+		if loc := testserver.Location(t, resp); !strings.HasPrefix(loc.Path, "/login") {
+			t.Fatalf("Location = %s, want a login page", loc)
+		}
+		for _, r := range a.logs.Records(t) {
+			if r["msg"] == "identity.rate_limit.unavailable" {
+				t.Fatalf("record = %v", r)
+			}
 		}
 	})
 

@@ -19,7 +19,7 @@ import (
 // I1: parallel calls get different counts, so the limit holds.
 func TestI1_RateLimitParallel(t *testing.T) {
 	c := limiterEnv(t)
-	l := NewRateLimiter(c, testKeys{})
+	l := NewRateLimiter(c, testKeys{}, 0)
 	rule := ratelimit.Rule{Name: "token_ip", Limit: 10, Window: time.Minute}
 	const n = 20
 	var (
@@ -62,7 +62,7 @@ func TestI1_RateLimitParallel(t *testing.T) {
 // window longer.
 func TestI2_RateLimitTTL(t *testing.T) {
 	c := limiterEnv(t)
-	l := NewRateLimiter(c, testKeys{})
+	l := NewRateLimiter(c, testKeys{}, 0)
 	rule := ratelimit.Rule{Name: "token_ip", Limit: 100, Window: 10 * time.Second}
 	ctx := context.Background()
 	if _, err := l.Allow(ctx, rule, "k"); err != nil {
@@ -87,7 +87,7 @@ func TestI2_RateLimitTTL(t *testing.T) {
 // I3: the wait time of a denied call.
 func TestI3_RateLimitRetryAfter(t *testing.T) {
 	c := limiterEnv(t)
-	l := NewRateLimiter(c, testKeys{})
+	l := NewRateLimiter(c, testKeys{}, 0)
 	rule := ratelimit.Rule{Name: "setup_invite", Limit: 1, Window: 10 * time.Second}
 	ctx := context.Background()
 	d, err := l.Allow(ctx, rule, "k")
@@ -114,7 +114,7 @@ func TestI4_RateLimitKeyName(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(c.Close)
-	l := NewRateLimiter(c, testKeys{})
+	l := NewRateLimiter(c, testKeys{}, 0)
 	rule := ratelimit.Rule{Name: "api_token_create", Limit: 5, Window: time.Minute}
 	ctx := context.Background()
 	const input = "user-with-a-recognizable-id"
@@ -152,7 +152,7 @@ func TestI5_RateLimitWithDeployACL(t *testing.T) {
 	if err := c.Do(context.Background(), c.B().Eval().Script("return 1").Numkeys(0).Build()).Error(); err == nil {
 		t.Fatal("the deploy ACL must deny scripts")
 	}
-	l := NewRateLimiter(c, testKeys{})
+	l := NewRateLimiter(c, testKeys{}, 0)
 	for i := range 3 {
 		d, err := l.Allow(context.Background(), ratelimit.Rule{Name: "token_ip", Limit: 2, Window: time.Minute}, "k")
 		if err != nil {
