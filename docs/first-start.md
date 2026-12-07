@@ -1,5 +1,7 @@
 # First start
 
+For the Compose install, do the steps of the [install procedure of `constellation-deploy`](https://github.com/techorionai/constellation-deploy/blob/v0.21.2/docs/install.md). Step 7 makes the first admin ([Make the first admin](https://github.com/techorionai/constellation-deploy/blob/v0.21.2/docs/install.md#step-7-make-the-first-admin)). Step 8 gives the admin a helpdesk role ([Give the admin a helpdesk role](https://github.com/techorionai/constellation-deploy/blob/v0.21.2/docs/install.md#step-8-give-the-admin-a-helpdesk-role)). This page tells what each step does and gives the security rules. It also gives the commands for a host install and a Kubernetes install.
+
 A new install has no user. The service makes a one-time setup link at the first start. You use the link to make the first admin account.
 
 ## Get the setup link
@@ -72,7 +74,7 @@ The service can log users in with a Google account or a Microsoft work account. 
    unset S
    ```
 
-4. Set the client ID and recreate the service with `docker compose up -d identity`. The command `docker compose restart identity` does not read a changed `compose.yaml` or `.env` file.
+4. Set the client ID. In the Compose install, the `.env` file has other names for these variables. See the [names table of `constellation-deploy`](https://github.com/techorionai/constellation-deploy/blob/v0.21.2/docs/configuration.md#names). Then recreate the service with `docker compose up -d identity`. The command `docker compose restart identity` does not read a changed `compose.yaml` or `.env` file.
    - Google: set `IDENTITY_IDP__GOOGLE__CLIENT_ID`. To limit the login to your domains, set `IDENTITY_IDP__GOOGLE__ALLOWED_DOMAINS`.
    - Microsoft: set `IDENTITY_IDP__MICROSOFT__CLIENT_ID` and `IDENTITY_IDP__MICROSOFT__TENANT` (a tenant GUID, or `organizations` for all work and school accounts).
 
@@ -90,7 +92,7 @@ Then log in again in the app, because a refresh does not add the new role to a t
 
 ## Add users
 
-After the first admin exists, add more people with the command `invite`. Run it in the identity container:
+After the first admin exists, add more people with the command `invite`. For the Compose install, steps [9](https://github.com/techorionai/constellation-deploy/blob/v0.21.2/docs/install.md#step-9-make-the-sender-rules) and [10](https://github.com/techorionai/constellation-deploy/blob/v0.21.2/docs/install.md#step-10-add-users-and-agents) of the install procedure do this. The section [Add users and agents of `constellation-deploy`](https://github.com/techorionai/constellation-deploy/blob/v0.21.2/docs/identity.md#add-users-and-agents) gives the details. Run the command in the identity container:
 
 ```sh
 docker compose exec identity /identity invite <email> [<app>:<role>]
@@ -101,7 +103,7 @@ The command makes the user, gives the optional role, and sends an email with the
 Before the first invite, do these steps:
 
 1. Set `IDENTITY_EMAIL__URL` and `IDENTITY_EMAIL__FROM` for identity (see [configuration.md](configuration.md)).
-2. Make a sender rule of the app `identity` for the `IDENTITY_EMAIL__FROM` address in the email service. Without it, the email service refuses the send.
+2. Make a sender rule of the app `identity` for the `IDENTITY_EMAIL__FROM` address in the [email service](https://github.com/techorionai/constellation-email/blob/v0.7.0/docs/operations.md#sender-rules). Without it, the email service refuses the send.
 3. Start the identity service one time, so that an active signing key exists.
 
 If the email cannot be sent, the user and the invite stay. Run the command again to send a new link. The old link stops to work. For an install with no email service, use `--print-link`. The command then prints the link, and you give it to the user yourself.

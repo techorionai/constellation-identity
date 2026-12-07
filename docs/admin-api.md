@@ -1,6 +1,6 @@
 # Admin API
 
-The `/v1` operations for users, invites, role assignments, clients, client keys, agents, and sessions. The contract is in `constellation-contracts`. A caller needs an access token for the audience `identity` with the scopes of the operation. See [tokens.md](tokens.md). An admin UI is a public client with `app: identity`. It gets the token with the code flow.
+The `/v1` operations for users, invites, role assignments, clients, client keys, agents, and sessions. The contract is in [`constellation-contracts`](https://github.com/techorionai/constellation-contracts/tree/v0.16.0). A caller needs an access token for the audience `identity` with the scopes of the operation. See [tokens.md](tokens.md). An admin UI is a public client with `app: identity`. It gets the token with the code flow.
 
 Each change writes one `info` log record (`identity.admin.change`) with `actor_id`, `operation`, and `target_id`. The record has no secret value. Each change also writes one audit entry in the transaction of the change. An admin request that fails the scope check writes an entry with the result `denied`. See the section "Audit entries" of [security.md](security.md) for the actions, the actor, and the details. If the audit entry cannot be written, the change rolls back and the answer is 503.
 
@@ -67,7 +67,7 @@ Only the role `admin` holds `identity:admin`. A holder of `identity:client:write
 ## Users
 
 - `Users_create` returns 201 with the user and the invite. A duplicate email gives 409 `email_taken`. An email or a name that breaks the rules gives 422 `invalid_user`.
-- `Users_create` and `Invites_create` send no email. The invite link is in the answer only. The operator command `identity invite <email> [<app>:<role>]` makes the user, gives a role, and sends the invite email through the email service (see [configuration.md](configuration.md)).
+- `Users_create` and `Invites_create` send no email. The invite link is in the answer only. The operator command `identity invite <email> [<app>:<role>]` (see [Run a command](configuration.md#run-a-command)) makes the user, gives a role, and sends the invite email through the email service (see [configuration.md](configuration.md)).
 - `Invites_create` works only for a user with the status `invited`. A `disabled` user gives 409 `user_disabled`. An `active` user gives 409 `user_not_invited`. Slice 1 has no password reset by invite.
 - The last `active` user with `identity:admin` cannot be disabled and cannot lose `identity:admin`. The result is 409 `last_admin`. The count is the number of `active` users that have a role that is not pending and that grants `identity:admin` (any such role). The check and the change run in one transaction under `pg_advisory_xact_lock`, so two parallel changes cannot both pass.
 - Disabling a user revokes all sessions and refresh token families of the user, and deletes the unused invite tokens of the user.
@@ -78,7 +78,7 @@ Only the role `admin` holds `identity:admin`. A holder of `identity:client:write
 - A role assignment needs a role in a published manifest. Otherwise 422 `role_unknown`.
 - Each user with the status `active` has the implicit role `identity:user`. `UserRoles_list` shows it one time, with the source `config`, in its place in the order of `app` and `role`. If a row for this role exists, the implicit entry is the one in the list. `UserRoles_assign` for `identity:user` gives 200 with the source `config` and writes no row. `UserRoles_remove` for `identity:user` gives 204 and changes nothing. Both check that the user exists.
 - `UserRoles_list` and `ClientRoles_list` return `RoleAssignment` items with `source` and `pending`. The list of a service client has the implicit role `identity:service`.
-- The subcommands `identity assign-role`, `identity revoke-role`, and `identity list-roles` use the same use cases and rules as `UserRoles_assign`, `UserRoles_remove`, and `UserRoles_list`. Their audit entries have `details.origin` `cli`. See [configuration.md](configuration.md).
+- The subcommands `identity assign-role`, `identity revoke-role`, and `identity list-roles` (see [Run a command](configuration.md#run-a-command)) use the same use cases and rules as `UserRoles_assign`, `UserRoles_remove`, and `UserRoles_list`. Their audit entries have `details.origin` `cli`. See [configuration.md](configuration.md).
 
 ## API tokens
 

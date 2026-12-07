@@ -1,6 +1,6 @@
 # Architecture
 
-The service follows the hexagonal architecture guide of the planner repository. It uses HTTP, pgx, and `slog` through `constellation-platform-go`.
+The service follows the hexagonal architecture guide of the planner repository. It uses HTTP, pgx, and `slog` through [`constellation-platform-go`](https://github.com/techorionai/constellation-platform-go/tree/v0.18.0).
 
 ## Layout
 
@@ -97,7 +97,7 @@ The middleware chain is `otelhttp`, then `requestid`, then a body limit of 1 MiB
 
 The service reads the lists from the embedded OpenAPI file at start (`NewScopeTable`). A `/v1` operation with no list stops the start. A request for a `/v1` route with no entry fails with a 500 (fail closed).
 
-The token endpoint is the use case `IssueServiceToken` in `internal/app/commands/`. It uses the ports `clients`, `clientroles`, `manifests`, `jtistore`, `assertion`, and `tokensigner`, and the key cache. The `/v1` routes use `auth/jwt` of `constellation-platform-go` as an in-process verifier. Its JWKS comes from the key cache through a round tripper, not from the network.
+The token endpoint is the use case `IssueServiceToken` in `internal/app/commands/`. It uses the ports `clients`, `clientroles`, `manifests`, `jtistore`, `assertion`, and `tokensigner`, and the key cache. The `/v1` routes use `auth/jwt` of [`constellation-platform-go`](https://github.com/techorionai/constellation-platform-go/tree/v0.18.0) as an in-process verifier. Its JWKS comes from the key cache through a round tripper, not from the network.
 
 | Route | State |
 | ----- | ----- |
@@ -177,7 +177,7 @@ The JWKS has the `pending`, `active`, and `retired` public keys. Only the `activ
 
 ## The clients file
 
-The environment-only rule of `constellation-platform-go` says "no config files". The clients file holds data (clients and their public keys), not settings. A list of keys does not fit in environment variables. An environment variable gives its path. See [configuration.md](configuration.md).
+The environment-only rule of [`constellation-platform-go`](https://github.com/techorionai/constellation-platform-go/tree/v0.18.0) says "no config files". The clients file holds data (clients and their public keys), not settings. A list of keys does not fit in environment variables. An environment variable gives its path. See [configuration.md](configuration.md).
 
 ## Telemetry
 

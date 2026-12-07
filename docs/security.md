@@ -42,7 +42,7 @@ The service counts requests in Valkey, so all instances use the same counters. E
 | `token_denied_client` | The same entries of a registered client | Client ID | 600 per 1 hour | In-process limit |
 
 - The IP buckets run before any database call, hash, or token check. The client buckets run after the signature check of the client assertion. Thus a caller who names a client ID with a bad signature cannot use the budget of that client.
-- The grants `client_credentials` and token exchange use one bucket for each client ID, `token_client`. The token source of `constellation-platform-go` uses one wait time for both grants.
+- The grants `client_credentials` and token exchange use one bucket for each client ID, `token_client`. The token source of [`constellation-platform-go`](https://github.com/techorionai/constellation-platform-go/tree/v0.18.0) uses one wait time for both grants.
 - `POST /oauth/introspect` has its own IP bucket. A caller with no credential can send random API tokens to a service, and the service sends one introspection call for each token. With one shared IP bucket, these calls would use up the token budget of the service.
 - A cross-site request to `/setup` or `/invite` that is not a navigation (`Sec-Fetch-Site: cross-site` and a `Sec-Fetch-Dest` value that is not `document`) gets 403 and is not counted. The page limit runs after the cross-origin check, so a cross-site page cannot use up the bucket of a victim.
 - The own publish of the manifest of the identity service at start is not counted. A CORS preflight request (`OPTIONS`) is not counted.
@@ -60,7 +60,7 @@ Responses:
 
 The 429 of an API route has the CORS headers, so a browser can read it. The metric `identity.rate_limit.decisions` counts each decision with the attributes `bucket` and `outcome` (`allowed`, `limited`, `error`, `fail_open`). The outcomes `error` and `fail_open` also have the attribute `cause` (`timeout`, `canceled`, `server`, `reply`, `connection`, or `unknown`). A rate limit log record has the bucket only. It has no key, IP, email, or user. The record `identity.rate_limit.unavailable` also has the fields `cause` and `elapsed_ms` (the time of the failed call in milliseconds).
 
-A service that uses the introspection verifier of `constellation-platform-go` has a local limit (`MaxCallsPerSecond`) for each process. The identity buckets count the calls of all instances. Thus this rule applies: `MaxCallsPerSecond` x 60 x the number of service instances must be below `introspect_client` and `introspect_ip`. With the default of 20 calls per second (1200 per minute), the defaults of 6000 per minute permit 5 instances. An operator with more instances must increase both limits or decrease `MaxCallsPerSecond`.
+A service that uses the introspection verifier of [`constellation-platform-go`](https://github.com/techorionai/constellation-platform-go/tree/v0.18.0) has a local limit (`MaxCallsPerSecond`) for each process. The identity buckets count the calls of all instances. Thus this rule applies: `MaxCallsPerSecond` x 60 x the number of service instances must be below `introspect_client` and `introspect_ip`. With the default of 20 calls per second (1200 per minute), the defaults of 6000 per minute permit 5 instances. An operator with more instances must increase both limits or decrease `MaxCallsPerSecond`.
 
 Many services behind one NAT share the `token_ip` bucket and the `introspect_ip` bucket. A wrong `IDENTITY_HTTP__TRUSTED_PROXIES` setting puts all users behind one proxy into one IP bucket. A gateway that exchanges one token for each user must increase `token_client`. See [configuration.md](configuration.md) for the variables.
 
@@ -70,10 +70,10 @@ A bucket that fails closed gives a 503 when Valkey does not answer. The log reco
 
 | Cause | Meaning | Action |
 | ----- | ------- | ------ |
-| `timeout` | Valkey did not answer in 2 seconds. | Look at the field `elapsed_ms`. Run `LATENCY LATEST` on Valkey. Search the Valkey log for "Asynchronous AOF fsync is taking too long". A slow disk can stall the main thread of Valkey. See the Valkey section of the [compose guide of `constellation-deploy`](https://github.com/techorionai/constellation-deploy/blob/main/docs/compose.md). |
+| `timeout` | Valkey did not answer in 2 seconds. | Look at the field `elapsed_ms`. Run `LATENCY LATEST` on Valkey. Search the Valkey log for "Asynchronous AOF fsync is taking too long". A slow disk can stall the main thread of Valkey. See the Valkey section of the [operations guide of `constellation-deploy`](https://github.com/techorionai/constellation-deploy/blob/v0.21.2/docs/operations.md#valkey). |
 | `canceled` | The client closed the request before the call ended. | No action, unless the record is frequent. Then look at the proxy timeouts. |
 | `server` | Valkey refused the command, for example `NOPERM`, `OOM`, or `EXECABORT`. | Read the field `error`. Check the ACL of the Valkey user and `maxmemory`. |
-| `reply` | The reply of Valkey has an unexpected form. | Check that the Valkey version is the version of `constellation-deploy`. |
+| `reply` | The reply of Valkey has an unexpected form. | Check that the Valkey version is the version of [`constellation-deploy`](https://github.com/techorionai/constellation-deploy/tree/v0.21.2). |
 | `connection` | The service cannot connect to Valkey, or the connection closed. | Check that Valkey runs and that the address and the network are correct. |
 | `unknown` | The error has no cause. | Read the field `error`. |
 
