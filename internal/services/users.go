@@ -118,7 +118,7 @@ func (a *App) buildUsers(o options) (*userStack, error) {
 	tx := a.tx
 	auditW := a.audit
 	notices := adaptersecuritynotices.NewLogOnly(log)
-	limiter := adaptervalkey.NewLoginLimiter(a.kv.Raw, a.kv.Keys, cfg.Login.FailureWindow)
+	limiter := adaptervalkey.NewLoginLimiter(a.kv.Raw, a.kv.Keys, cfg.Login.FailureWindow, cfg.ValkeyCallTimeout)
 	policy := cfg.Session.Policy()
 	clock := o.clock
 	if clock == nil {
@@ -127,7 +127,7 @@ func (a *App) buildUsers(o options) (*userStack, error) {
 	refreshRepo := postgres.NewRefreshTokens(pool)
 	apiTokenRepo := postgres.NewAPITokens(pool)
 	clientRepo := postgres.NewClients(pool)
-	store := adaptervalkey.NewStore(a.kv.Raw, a.kv.Keys)
+	store := adaptervalkey.NewStore(a.kv.Raw, a.kv.Keys, cfg.ValkeyCallTimeout)
 
 	setupDeps := commands.SetupDeps{
 		Issuer: cfg.Issuer, TTL: cfg.Setup.TTL, Tokens: tokens, Roles: roles, Users: userRepo,
@@ -419,7 +419,7 @@ func UnlockLogin(ctx context.Context, cfg config.Config, email string, log *slog
 	if err != nil {
 		return false, err
 	}
-	limiter := adaptervalkey.NewLoginLimiter(kv.Raw, kv.Keys, cfg.Login.FailureWindow)
+	limiter := adaptervalkey.NewLoginLimiter(kv.Raw, kv.Keys, cfg.Login.FailureWindow, cfg.ValkeyCallTimeout)
 	cmd := commands.NewUnlockLogin(limiter, log).WithAudit(postgres.NewUsers(db.Pool), transactionpg.NewTransactor(db.Pool), cliAudit)
 	return cmd.Execute(ctx, commands.UnlockLogin{Email: email})
 }

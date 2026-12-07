@@ -73,7 +73,7 @@ func (p PendingStore) Take(ctx context.Context, hash string) (domain.PendingLogi
 
 // Delete removes a pending login and its attempt counter.
 func (p PendingStore) Delete(ctx context.Context, hash string) error {
-	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	ctx, cancel := context.WithTimeout(ctx, p.m.s.timeout)
 	defer cancel()
 	c := p.m.s.client
 	if err := c.Do(ctx, c.B().Del().Key(p.m.pendingKey(hash), p.m.attemptKey(hash)).Build()).Error(); err != nil {
@@ -89,7 +89,7 @@ func (p PendingStore) Attempt(ctx context.Context, hash string, ttl time.Duratio
 }
 
 func incrWithExpiry(ctx context.Context, s *Store, key string, ttl time.Duration) (int64, error) {
-	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	ctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
 	c := s.client
 	secs := max(int64(ttl/time.Second), 1)
@@ -129,7 +129,7 @@ func (st SetupStore) PutIfAbsent(ctx context.Context, sessionHash string, secret
 	if err != nil {
 		return false, fmt.Errorf("encode setup secret: %w", err)
 	}
-	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	ctx, cancel := context.WithTimeout(ctx, st.m.s.timeout)
 	defer cancel()
 	c := st.m.s.client
 	secs := max(int64(ttl/time.Second), 1)
@@ -158,7 +158,7 @@ func (st SetupStore) Get(ctx context.Context, sessionHash string) ([]byte, error
 
 // Delete removes the secret.
 func (st SetupStore) Delete(ctx context.Context, sessionHash string) error {
-	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	ctx, cancel := context.WithTimeout(ctx, st.m.s.timeout)
 	defer cancel()
 	c := st.m.s.client
 	if err := c.Do(ctx, c.B().Del().Key(st.m.setupKey(sessionHash)).Build()).Error(); err != nil {
@@ -179,7 +179,7 @@ func (f FailureStore) Reserve(ctx context.Context, userID string, window time.Du
 
 // Release takes one attempt back. The counter never goes below 0.
 func (f FailureStore) Release(ctx context.Context, userID string) error {
-	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	ctx, cancel := context.WithTimeout(ctx, f.m.s.timeout)
 	defer cancel()
 	c := f.m.s.client
 	key := f.m.failKey(userID)

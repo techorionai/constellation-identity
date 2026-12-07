@@ -16,15 +16,16 @@ import (
 // Valkey keys. The adapter does not use a script, because the server ACL
 // denies scripts.
 type RateLimiter struct {
-	client valkeygo.Client
-	keys   KeyMaker
+	client  valkeygo.Client
+	keys    KeyMaker
+	timeout time.Duration
 }
 
 var _ ratelimit.Limiter = (*RateLimiter)(nil)
 
-// NewRateLimiter makes the limiter.
-func NewRateLimiter(client valkeygo.Client, keys KeyMaker) *RateLimiter {
-	return &RateLimiter{client: client, keys: keys}
+// NewRateLimiter makes the limiter. timeout is the limit of one call.
+func NewRateLimiter(client valkeygo.Client, keys KeyMaker, timeout time.Duration) *RateLimiter {
+	return &RateLimiter{client: client, keys: keys, timeout: callLimit(timeout)}
 }
 
 // Allow counts one request in one MULTI/EXEC transaction. PEXPIRE with NX sets
@@ -61,7 +62,7 @@ func causeOf(err error) string {
 }
 
 func (l *RateLimiter) allow(ctx context.Context, rule ratelimit.Rule, key string) (ratelimit.Decision, string, error) {
-	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	ctx, cancel := context.WithTimeout(ctx, l.timeout)
 	defer cancel()
 	k := l.keys.Key("rl", rule.Name, digest(key))
 	ms := max(rule.Window.Milliseconds(), 1)

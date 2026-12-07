@@ -52,7 +52,7 @@ func ttlMillis(t *testing.T, c valkeygo.Client, key string) int64 {
 // by a burst of requests.
 func TestR6_ParallelReserveGivesDistinctValues(t *testing.T) {
 	c := limiterEnv(t)
-	l := NewLoginLimiter(c, testKeys{}, time.Minute)
+	l := NewLoginLimiter(c, testKeys{}, time.Minute, 0)
 	const n = 60
 	var (
 		wg     sync.WaitGroup
@@ -88,7 +88,7 @@ func TestR6_ParallelReserveGivesDistinctValues(t *testing.T) {
 // R10: a counter that has no TTL gets one at the next reservation.
 func TestR10_CounterWithoutTTLGetsOne(t *testing.T) {
 	c := limiterEnv(t)
-	l := NewLoginLimiter(c, testKeys{}, time.Minute)
+	l := NewLoginLimiter(c, testKeys{}, time.Minute, 0)
 	ctx := context.Background()
 	if _, _, err := l.Reserve(ctx, "a@example.com", "1.2.3.4"); err != nil {
 		t.Fatal(err)
@@ -111,7 +111,7 @@ func TestR10_CounterWithoutTTLGetsOne(t *testing.T) {
 // R10: after each reservation both counters have a TTL.
 func TestR10_BothCountersHaveATTL(t *testing.T) {
 	c := limiterEnv(t)
-	l := NewLoginLimiter(c, testKeys{}, time.Minute)
+	l := NewLoginLimiter(c, testKeys{}, time.Minute, 0)
 	if _, _, err := l.Reserve(context.Background(), "a@example.com", "1.2.3.4"); err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,7 @@ func TestR10_BothCountersHaveATTL(t *testing.T) {
 // does not move it. After the window the counter starts again.
 func TestR11_WindowExpiresAndIsNotExtended(t *testing.T) {
 	c := limiterEnv(t)
-	l := NewLoginLimiter(c, testKeys{}, 2*time.Second)
+	l := NewLoginLimiter(c, testKeys{}, 2*time.Second, 0)
 	ctx := context.Background()
 	key := l.emailKey("a@example.com")
 	start := time.Now()
@@ -163,7 +163,7 @@ func TestR11_WindowExpiresAndIsNotExtended(t *testing.T) {
 // counter by 1. It keeps the TTL, never goes below 0, and never makes a key.
 func TestRecordSuccess(t *testing.T) {
 	c := limiterEnv(t)
-	l := NewLoginLimiter(c, testKeys{}, time.Minute)
+	l := NewLoginLimiter(c, testKeys{}, time.Minute, 0)
 	ctx := context.Background()
 	for range 3 {
 		if _, _, err := l.Reserve(ctx, "a@example.com", "1.2.3.4"); err != nil {
@@ -205,7 +205,7 @@ func TestRecordSuccess(t *testing.T) {
 // RecordSuccess in parallel with Reserve never makes the counter negative.
 func TestRecordSuccessParallel(t *testing.T) {
 	c := limiterEnv(t)
-	l := NewLoginLimiter(c, testKeys{}, time.Minute)
+	l := NewLoginLimiter(c, testKeys{}, time.Minute, 0)
 	ctx := context.Background()
 	var wg sync.WaitGroup
 	for range 30 {
@@ -230,7 +230,7 @@ func TestRecordSuccessParallel(t *testing.T) {
 // counters of the email and of the IP.
 func TestR11_ReserveCoarse(t *testing.T) {
 	c := limiterEnv(t)
-	l := NewLoginLimiter(c, testKeys{}, time.Minute)
+	l := NewLoginLimiter(c, testKeys{}, time.Minute, 0)
 	for want := int64(1); want <= 3; want++ {
 		got, err := l.ReserveCoarse(context.Background(), "2001:db8:1::/48")
 		if err != nil || got != want {

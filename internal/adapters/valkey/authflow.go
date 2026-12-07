@@ -18,15 +18,16 @@ import (
 // Each call has a time limit. A timeout or a connection error is an error, and
 // it is not "not found".
 type Store struct {
-	client valkeygo.Client
-	keys   KeyMaker
+	client  valkeygo.Client
+	keys    KeyMaker
+	timeout time.Duration
 }
 
 var _ authflow.AuthRequests = (*Store)(nil)
 
-// NewStore makes the store.
-func NewStore(client valkeygo.Client, keys KeyMaker) *Store {
-	return &Store{client: client, keys: keys}
+// NewStore makes the store. timeout is the limit of one call.
+func NewStore(client valkeygo.Client, keys KeyMaker, timeout time.Duration) *Store {
+	return &Store{client: client, keys: keys, timeout: callLimit(timeout)}
 }
 
 func (s *Store) put(ctx context.Context, key string, v any, ttl time.Duration) error {
@@ -34,7 +35,7 @@ func (s *Store) put(ctx context.Context, key string, v any, ttl time.Duration) e
 	if err != nil {
 		return fmt.Errorf("encode record: %w", err)
 	}
-	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	ctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
 	secs := max(int64(ttl/time.Second), 1)
 	if err := s.client.Do(ctx, s.client.B().Set().Key(key).Value(string(b)).ExSeconds(secs).Build()).Error(); err != nil {
@@ -44,7 +45,7 @@ func (s *Store) put(ctx context.Context, key string, v any, ttl time.Duration) e
 }
 
 func (s *Store) read(ctx context.Context, key string, del bool, out any) error {
-	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	ctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
 	cmd := s.client.B().Get().Key(key).Build()
 	if del {

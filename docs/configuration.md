@@ -76,6 +76,7 @@ The binary reads only the names of this page. The Compose install of [`constella
 | `IDENTITY_OIDC__AUTH_REQUEST_TTL` | `10m` | 1 to 60 minutes | Life of an auth request. |
 | `IDENTITY_OIDC__CODE_TTL` | `60s` | 10 seconds to 10 minutes | Life of an authorization code. |
 | `IDENTITY_OIDC__USER_TOKEN_TTL` | `15m` | 1 to 60 minutes | Life of the access tokens and the ID tokens of users. |
+| `IDENTITY_VALKEY_CALL_TIMEOUT` | `5s` | 500 ms to 8 s | Time limit of one Valkey call. The limit applies to the rate limiter and the login limiter. It also applies to the auth requests, the codes, the MFA flow, and the upstream login flow. A timeout of a fail closed bucket gives 503. See [security.md](security.md). |
 | `IDENTITY_CLIENTS_FILE` | empty | | Path of the clients file. Empty means no config clients. |
 
 A service that uses the introspection verifier of [`constellation-platform-go`](https://github.com/techorionai/constellation-platform-go/tree/v0.18.0) has the setting `MaxCallsPerSecond` (default 20). The identity buckets count the calls of all instances. Thus `MaxCallsPerSecond` x 60 x the number of service instances must be below `introspect_client` and `introspect_ip`. With the defaults (1200 calls per minute for each instance and 6000 per minute for the buckets), 5 instances are possible. An operator with more instances must increase both limits or decrease `MaxCallsPerSecond`.
