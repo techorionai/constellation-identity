@@ -390,6 +390,7 @@ func (e *Env) buildConfig(t testing.TB, opts []Option) (config.Config, *settings
 		Database: clientpg.Config{
 			URL: s.db.URL, Database: s.db.Name, MaxConns: 10, ConnectTimeout: 5 * time.Second,
 		},
+		ValkeyCallTimeout: config.DefaultValkeyCallTimeout,
 		Valkey: clientvk.Config{
 			Address: e.VK.Address(), Username: user, Password: password, KeyPrefix: "identity", DialTimeout: 5 * time.Second,
 		},

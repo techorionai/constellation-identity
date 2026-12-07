@@ -37,6 +37,13 @@ const (
 	MinRetireAfter  = 30 * time.Minute
 )
 
+// Limits of the time limit of one Valkey call.
+const (
+	DefaultValkeyCallTimeout = 5 * time.Second
+	MinValkeyCallTimeout     = 500 * time.Millisecond
+	MaxValkeyCallTimeout     = 8 * time.Second
+)
+
 // HTTP is the config of the public listener.
 type HTTP struct {
 	Addr string `env:"ADDR" envDefault:":8080"`
@@ -277,6 +284,8 @@ type Config struct {
 	APIToken    APIToken        `envPrefix:"API_TOKEN__"`
 	RateLimit   RateLimit       `envPrefix:"RATE_LIMIT__"`
 	ClientsFile string          `env:"CLIENTS_FILE"`
+	// ValkeyCallTimeout is the time limit of one call of the Valkey adapters.
+	ValkeyCallTimeout time.Duration `env:"VALKEY_CALL_TIMEOUT" envDefault:"5s"`
 	// Events is the client of the events service. The service registers its
 	// event types with it. The URL is required and has no default.
 	Events events.Config `envPrefix:"EVENTS__"`
@@ -304,6 +313,9 @@ func (c Config) Validate() error {
 	var errs []error
 	if err := ValidateIssuer(c.Issuer); err != nil {
 		errs = append(errs, fmt.Errorf("%sISSUER: %w", Prefix, err))
+	}
+	if c.ValkeyCallTimeout < MinValkeyCallTimeout || c.ValkeyCallTimeout > MaxValkeyCallTimeout {
+		errs = append(errs, fmt.Errorf("%sVALKEY_CALL_TIMEOUT must be from %s to %s", Prefix, MinValkeyCallTimeout, MaxValkeyCallTimeout))
 	}
 	errs = append(errs, c.Keys.Validate()...)
 	errs = append(errs, c.validateUsers()...)

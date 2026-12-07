@@ -264,7 +264,7 @@ func Start(ctx context.Context, cfg config.Config, opts ...Option) (_ *App, err 
 		return nil, fmt.Errorf("make PostgreSQL checker: %w", err)
 	}
 
-	limits, err := newRateLimits(cfg, o, adaptervalkey.NewRateLimiter(a.kv.Raw, a.kv.Keys), log)
+	limits, err := newRateLimits(cfg, o, adaptervalkey.NewRateLimiter(a.kv.Raw, a.kv.Keys, cfg.ValkeyCallTimeout), log)
 	if err != nil {
 		return nil, err
 	}

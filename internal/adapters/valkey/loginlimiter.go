@@ -13,11 +13,22 @@ import (
 	"github.com/techorionai/constellation-identity/internal/ports/loginlimiter"
 )
 
-// callTimeout is the longest time of one limiter call. The Valkey client retries
-// a read after a connection error until the context ends, so without a limit a
-// stopped server would block the login for a long time. A timeout is an error,
-// and the login fails closed.
-const callTimeout = 2 * time.Second
+// DefaultCallTimeout is the longest time of one Valkey call when the config
+// gives no value. It is the same value as config.DefaultValkeyCallTimeout. The
+// Valkey client retries a read after a connection error until the context ends,
+// so without a limit a stopped server would block the login for a long time. A
+// timeout is an error, and the login fails closed.
+const DefaultCallTimeout = 5 * time.Second
+
+// callLimit gives the limit of one call. A value of zero or less gives the
+// default, so that a config that does not go through Validate cannot make each
+// call fail at once.
+func callLimit(d time.Duration) time.Duration {
+	if d <= 0 {
+		return DefaultCallTimeout
+	}
+	return d
+}
 
 // KeyMaker makes a key with the key prefix of the service.
 type KeyMaker interface {
@@ -27,17 +38,18 @@ type KeyMaker interface {
 // LoginLimiter is the adapter of the port loginlimiter. The counters are
 // plain Valkey keys.
 type LoginLimiter struct {
-	client valkeygo.Client
-	keys   KeyMaker
-	window time.Duration
+	client  valkeygo.Client
+	keys    KeyMaker
+	window  time.Duration
+	timeout time.Duration
 }
 
 var _ loginlimiter.Limiter = (*LoginLimiter)(nil)
 
 // NewLoginLimiter makes the limiter. window is the life of a counter. It is
-// set at the first attempt of the window.
-func NewLoginLimiter(client valkeygo.Client, keys KeyMaker, window time.Duration) *LoginLimiter {
-	return &LoginLimiter{client: client, keys: keys, window: window}
+// set at the first attempt of the window. timeout is the limit of one call.
+func NewLoginLimiter(client valkeygo.Client, keys KeyMaker, window, timeout time.Duration) *LoginLimiter {
+	return &LoginLimiter{client: client, keys: keys, window: window, timeout: callLimit(timeout)}
 }
 
 func (l *LoginLimiter) emailKey(email string) string {
@@ -63,7 +75,7 @@ func digest(s string) string {
 // expiry, and parallel calls get different values. The server ACL denies
 // scripts, so the adapter does not use one.
 func (l *LoginLimiter) Reserve(ctx context.Context, email, ip string) (int64, int64, error) {
-	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	ctx, cancel := context.WithTimeout(ctx, l.timeout)
 	defer cancel()
 	seconds := max(int64(l.window/time.Second), 1)
 	ek, ik := l.emailKey(email), l.ipKey(ip)
@@ -100,7 +112,7 @@ func (l *LoginLimiter) Reserve(ctx context.Context, email, ip string) (int64, in
 // ReserveCoarse adds one attempt to the coarse counter in one MULTI/EXEC
 // transaction. EXPIRE with NX sets the life at the first attempt of the window.
 func (l *LoginLimiter) ReserveCoarse(ctx context.Context, key string) (int64, error) {
-	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	ctx, cancel := context.WithTimeout(ctx, l.timeout)
 	defer cancel()
 	seconds := max(int64(l.window/time.Second), 1)
 	k := l.coarseKey(key)
@@ -137,7 +149,7 @@ const successTries = 64
 // exists and is more than 0, and it never creates a key. DECR keeps the expiry
 // of the key. The server ACL denies scripts, so the adapter does not use one.
 func (l *LoginLimiter) RecordSuccess(ctx context.Context, email, ip string) error {
-	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	ctx, cancel := context.WithTimeout(ctx, l.timeout)
 	defer cancel()
 	ek, ik := l.emailKey(email), l.ipKey(ip)
 	err := l.client.Dedicated(func(c valkeygo.DedicatedClient) error {
@@ -178,7 +190,7 @@ func (l *LoginLimiter) RecordSuccess(ctx context.Context, email, ip string) erro
 // Unlock deletes the counter of the email. It returns true if the counter
 // existed.
 func (l *LoginLimiter) Unlock(ctx context.Context, email string) (bool, error) {
-	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	ctx, cancel := context.WithTimeout(ctx, l.timeout)
 	defer cancel()
 	n, err := l.client.Do(ctx, l.client.B().Del().Key(l.emailKey(email)).Build()).AsInt64()
 	if err != nil {
