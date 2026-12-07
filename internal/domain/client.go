@@ -4,7 +4,9 @@ import (
 	"crypto/ecdh"
 	"encoding/base64"
 	"errors"
+	"net/url"
 	"regexp"
+	"strings"
 	"time"
 )
 
@@ -108,3 +110,57 @@ const ReservedClientID = IdentityApp
 
 // IsReservedClientID reports whether id is the reserved client ID.
 func IsReservedClientID(id string) bool { return id == ReservedClientID }
+
+// ClientLink is the data of an enabled public client that the "what next" page
+// needs to link to the app.
+type ClientLink struct {
+	Name string
+	App  string
+	// PostLogoutRedirectURIs and LoginRedirectURIs are the registered URIs.
+	PostLogoutRedirectURIs []string
+	LoginRedirectURIs      []string
+}
+
+// HomeURL returns the URL of the home page of the app, or an empty string.
+// It is one post-logout redirect URI. If the client has no usable one, it is the
+// origin of one login redirect URI. A login redirect URI is a callback path, so
+// the link must not use it as it is.
+func (l ClientLink) HomeURL() string {
+	if u := pickHomeURI(l.PostLogoutRedirectURIs); u != "" {
+		return u
+	}
+	if u := pickHomeURI(l.LoginRedirectURIs); u != "" {
+		o, _ := RedirectOrigin(u)
+		return o
+	}
+	return ""
+}
+
+// pickHomeURI selects one URI of the list. It skips a loopback URI with no
+// port, because such a URI matches all ports. It prefers https. In each group
+// it selects the lowest URI in text order. The result does not depend on the
+// order of the list.
+func pickHomeURI(uris []string) string {
+	best := ""
+	for _, raw := range uris {
+		u, err := url.Parse(raw)
+		if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
+			continue
+		}
+		if u.Port() == "" && isLoopbackHost(u.Hostname()) {
+			continue
+		}
+		if best == "" || betterHomeURI(raw, best) {
+			best = raw
+		}
+	}
+	return best
+}
+
+func betterHomeURI(a, b string) bool {
+	aSecure, bSecure := strings.HasPrefix(a, "https://"), strings.HasPrefix(b, "https://")
+	if aSecure != bSecure {
+		return aSecure
+	}
+	return a < b
+}

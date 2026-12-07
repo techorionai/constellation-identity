@@ -378,6 +378,44 @@ func (r *Clients) LoginRedirectURIs(ctx context.Context) ([]string, error) {
 	return out, rows.Err()
 }
 
+// PublicClientLinks returns the name, the app, and the redirect URIs of the
+// public clients that are not disabled.
+func (r *Clients) PublicClientLinks(ctx context.Context) ([]domain.ClientLink, error) {
+	rows, err := clientspg.Conn(ctx, r.pool).Query(ctx, `
+		SELECT c.id, c.name, c.app, u.kind, u.uri
+		FROM clients c LEFT JOIN client_redirect_uris u ON u.client_id = c.id
+		WHERE c.type = 'public' AND NOT c.disabled
+		ORDER BY c.id, u.kind, u.uri`)
+	if err != nil {
+		return nil, fmt.Errorf("list public client links: %w", err)
+	}
+	defer rows.Close()
+	var out []domain.ClientLink
+	lastID := ""
+	for rows.Next() {
+		var id, name, app string
+		var kind, uri *string
+		if err := rows.Scan(&id, &name, &app, &kind, &uri); err != nil {
+			return nil, fmt.Errorf("scan public client link: %w", err)
+		}
+		if id != lastID {
+			out = append(out, domain.ClientLink{Name: name, App: app})
+			lastID = id
+		}
+		if kind == nil || uri == nil {
+			continue
+		}
+		l := &out[len(out)-1]
+		switch domain.RedirectKind(*kind) {
+		case domain.RedirectLogin:
+			l.LoginRedirectURIs = append(l.LoginRedirectURIs, *uri)
+		case domain.RedirectPostLogout:
+			l.PostLogoutRedirectURIs = append(l.PostLogoutRedirectURIs, *uri)
+		}
+	}
+	return out, rows.Err()
+}
+
 // WithLock runs fn while this instance holds the advisory lock of the clients
 // sync.
 func (r *Clients) WithLock(ctx context.Context, fn func(ctx context.Context) error) error {

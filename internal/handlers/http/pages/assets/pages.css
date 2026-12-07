@@ -49,3 +49,24 @@ button {
 [hidden] {
   display: none !important;
 }
+
+.notice {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #5f4b00;
+  color: #5f4b00;
+}
+
+.links {
+  padding-left: 1.25rem;
+}
+
+.links li {
+  margin-top: 0.5rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  .notice {
+    border-color: #f0d36b;
+    color: #f0d36b;
+  }
+}

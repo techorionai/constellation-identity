@@ -50,6 +50,10 @@ type Repository interface {
 	// LoginRedirectURIs returns the login redirect URIs of all public clients
 	// that are not disabled. It is the source of the CORS origins.
 	LoginRedirectURIs(ctx context.Context) ([]string, error)
+	// PublicClientLinks returns the name, the app, and the redirect URIs of all
+	// public clients that are not disabled. It is the source of the app links of
+	// the "what next" page.
+	PublicClientLinks(ctx context.Context) ([]domain.ClientLink, error)
 	// WithLock runs fn while this instance holds the cluster lock of the
 	// clients sync.
 	WithLock(ctx context.Context, fn func(ctx context.Context) error) error

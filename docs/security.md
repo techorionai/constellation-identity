@@ -220,9 +220,15 @@ Each trusted proxy must append the address of its peer to `X-Forwarded-For`. It 
 - Each `POST` page uses `http.CrossOriginProtection` of the Go standard library, and the cookie has `SameSite=Lax`. A request with `Sec-Fetch-Site: cross-site` gets status 403.
 - Each page has these headers: `Content-Security-Policy: default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, and `Cache-Control: no-store`.
 - Each page has the header `Strict-Transport-Security: max-age=31536000` if the request is over https (TLS at the service) or if `IDENTITY_ISSUER` has the scheme `https`. The header has no `includeSubDomains` and no `preload`. A local use over `http` gets no header, so it still works.
-- Only three pages use JavaScript: `/login`, `/login/mfa`, and `/account/passkeys`. They use one first-party file, `GET /assets/passkey.js`, and only when passkeys are on. The file has no third-party code, no inline script, and no `eval`. The CSP of these pages has `script-src 'self'`, `connect-src 'self'`, and `img-src 'self'`. All other pages keep the CSP with no `script-src`. The password login works with no JavaScript. The JSON routes of the passkeys accept only `Content-Type: application/json` (else 415) and a body of 64 KiB or less (else 413).
+- Only some pages use JavaScript: `/login`, `/login/mfa`, and `/account/passkeys`. The pages `/account/security` and `/account/identity-links/{provider}/link` use it too, when passkeys are on and the user has a passkey for the confirmation. They use one first-party file, `GET /assets/passkey.js`, and only when passkeys are on. The file has no third-party code, no inline script, and no `eval`. The CSP of these pages has `script-src 'self'`, `connect-src 'self'`, and `img-src 'self'`. All other pages keep the CSP with no `script-src`. The password login works with no JavaScript. The JSON routes of the passkeys accept only `Content-Type: application/json` (else 415) and a body of 64 KiB or less (else 413).
 - The favicon is one first-party SVG with no script. It is at `GET /assets/favicon.svg` and `GET /favicon.ico`, and each page has a `<link rel="icon">` for it. The response has `Content-Type: image/svg+xml` and `Cache-Control: public, max-age=86400`. The routes use no rate limit bucket.
 - The `return_to` value of a login must be a local path. The service rejects a control character, a backslash, a scheme, a host, and a path that starts with `//`.
+
+## What next page
+
+The page `/login/done` shows the links to the apps. The links come only from the enabled public clients in the database. The page reads no URL from the request, so it has no open redirect. A disabled client and a confidential client do not show. The page does not filter the links by the roles of the user. The page keeps the default CSP, with no script, and `Cache-Control: no-store`.
+
+The URL of a client is one of its post-logout redirect URIs. If the client has no usable one, the URL is the origin of one of its login redirect URIs. The service selects the URI with this rule: prefer `https`, then use the lowest URI in text order. The service skips a loopback URI with no port, because such a URI matches all ports. If no URI gives a URL, the page does not show the client.
 
 ## One-time links
 

@@ -226,6 +226,9 @@ func (h *Handler) renderPasskeys(w http.ResponseWriter, r *http.Request, status 
 		return
 	}
 	v.Passkeys, v.PasskeyOn, v.Script = rows, true, true
+	if len(rows) > 0 && v.AuthRequest == "" && v.ReturnTo == "" {
+		v.Next = doneTarget
+	}
 	w.Header().Set("Content-Security-Policy", ContentSecurityPolicyWithScript(""))
 	h.render(w, r, status, "account_passkeys", v)
 }

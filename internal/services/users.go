@@ -235,11 +235,12 @@ func (a *App) buildUsers(o options) (*userStack, error) {
 	st.ensure = observe[commands.EnsureSetupToken, commands.EnsureSetupTokenResult](
 		commands.NewEnsureSetupToken(setupDeps), "EnsureSetupToken", log)
 	h, err := pages.New(pages.Deps{
-		Setup:   observe[commands.CompleteSetup, commands.IssuedSession](commands.NewCompleteSetup(setupDeps), "CompleteSetup", log),
-		Invite:  observe[commands.AcceptInvite, commands.IssuedSession](commands.NewAcceptInvite(inviteDeps), "AcceptInvite", log),
-		Login:   decorators.ApplyTracing(login, "Login", decorators.WithErrorClassifier(userErrorClassifier)),
-		Logout:  decorators.ApplyTracingNoResult(decorators.ApplyLoggingNoResult[commands.Logout](commands.NewLogout(loginDeps), "Logout", decorators.WithLogger(log), decorators.WithErrorLevel(userErrorLevel)), "Logout"),
-		Session: observe[queries.SessionFromCookie, queries.SessionResult](queries.NewSessionFromCookie(sessionRepo, userRepo, clock), "SessionFromCookie", log),
+		Setup:    observe[commands.CompleteSetup, commands.IssuedSession](commands.NewCompleteSetup(setupDeps), "CompleteSetup", log),
+		Invite:   observe[commands.AcceptInvite, commands.IssuedSession](commands.NewAcceptInvite(inviteDeps), "AcceptInvite", log),
+		Login:    decorators.ApplyTracing(login, "Login", decorators.WithErrorClassifier(userErrorClassifier)),
+		Logout:   decorators.ApplyTracingNoResult(decorators.ApplyLoggingNoResult[commands.Logout](commands.NewLogout(loginDeps), "Logout", decorators.WithLogger(log), decorators.WithErrorLevel(userErrorLevel)), "Logout"),
+		AppLinks: observe[queries.AppLinks, []queries.AppLink](queries.NewAppLinks(clientRepo), "AppLinks", log),
+		Session:  observe[queries.SessionFromCookie, queries.SessionResult](queries.NewSessionFromCookie(sessionRepo, userRepo, clock), "SessionFromCookie", log),
 		Touch: decorators.ApplyTracingNoResult(decorators.ApplyLoggingNoResult[commands.TouchSession](
 			commands.NewTouchSession(loginDeps), "TouchSession", decorators.WithLogger(log), decorators.WithErrorLevel(userErrorLevel)), "TouchSession"),
 		CheckToken:        observe[queries.CheckOneTimeToken, bool](queries.NewCheckOneTimeToken(tokens, clock), "CheckOneTimeToken", log),
