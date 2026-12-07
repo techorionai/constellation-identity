@@ -6,7 +6,7 @@ A service publishes the permissions and the default roles of its app in a manife
 
 `PUT /v1/permission-manifests/{app}` with the scope `identity:manifest:publish` and the audience `identity`.
 
-1. `{app}` is not `identity`. The app `identity` is reserved. The service publishes its own manifest at start, from the embedded copy of `services/identity/manifest.json` of `constellation-contracts`. No client can publish it.
+1. `{app}` is not `identity`. The app `identity` is reserved. The service publishes its own manifest at start, from the embedded copy of `services/identity/manifest.json` of [`constellation-contracts`](https://github.com/techorionai/constellation-contracts/tree/v0.16.0). No client can publish it.
 2. The caller is a service client. Its `app` is equal to `{app}` and to `manifest.app`.
 3. The checks of the keys run and return all problems in one answer.
 4. The service stores the manifest in one transaction. It locks the row of the app first. If the hash is the stored hash, nothing changes and the answer has the stored version. Otherwise the service replaces the permissions, the roles, and the role permissions, and increments the version. The inserts run in batches of at most 1000 rows, with one statement for each batch.

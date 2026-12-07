@@ -4,7 +4,7 @@ The service issues access tokens for service clients with the client credentials
 
 ## Access token
 
-The token is a JWT (RFC 9068) with the claims of `AccessTokenClaims` in `constellation-contracts`.
+The token is a JWT (RFC 9068) with the claims of `AccessTokenClaims` in [`constellation-contracts`](https://github.com/techorionai/constellation-contracts/tree/v0.16.0).
 
 | Part | Value |
 | ---- | ----- |
@@ -273,10 +273,10 @@ Each field has one value. A repeated field gives `invalid_request`.
 - The caller app is the `app` of the client. The response has only the scopes for this app: the keys of the token that are still in the current permissions of the user, with the prefix `<app>:`. A key of the app `identity` never shows. If no key is left, the token is not active for the caller.
 - The token is not active if: it is longer than 512 bytes, it does not have the strict format, no row has its hash, it is revoked, it expires now or earlier, or its user does not have the status `active`. The answer is `{"active": false}` and no other field. The answer is the same for each reason, so the caller cannot learn why. A value with a bad format does not query the database.
 - An active answer has `active`, `scope`, `sub` (the user ID), `aud` (the caller app), `exp` and `iat` (Unix seconds, integers), `jti` (the ID of the token), `token_type` `api_token`, and `principal_type` `user`. The response has `Cache-Control: no-store` and `Pragma: no-cache`.
-- PostgreSQL is the source of truth for each call. Identity has no cache. A service keeps the result in memory for 60 seconds or less (`auth/introspect` in `constellation-platform-go`). A revoked token can work in a service for this time. A `cpat_` token works in a service that uses `auth.ByFormat` with this verifier.
+- PostgreSQL is the source of truth for each call. Identity has no cache. A service keeps the result in memory for 60 seconds or less (`auth/introspect` in [`constellation-platform-go`](https://github.com/techorionai/constellation-platform-go/tree/v0.18.0)). A revoked token can work in a service for this time. A `cpat_` token works in a service that uses `auth.ByFormat` with this verifier.
 - The service sets `last_used_at` at the first use, and then at most one time each hour. A failure of this update does not change the answer and writes one `warn` record.
 - The counter `identity.introspections` has the attribute `result` (`active`, `inactive`, or `error`). No token, hash, or user ID is in a metric, a span, or a log record. The discovery document has `introspection_endpoint`.
-- The service limits `/oauth/introspect` (buckets `introspect_ip` and `introspect_client`) and `MeApiTokens_create` (bucket `api_token_create`). A request over a limit gets status 429 with `Retry-After`. The introspection endpoint gives the OAuth JSON error `temporarily_unavailable`, and `MeApiTokens_create` gives the Problem `rate_limited`. If the counters are not available, the answer is 503 with `Retry-After: 5`. The token endpoint gives the same 429 and 503 answers. The token source of `constellation-platform-go` waits for the `Retry-After` time, up to 60 seconds. See [security.md](security.md) for the buckets.
+- The service limits `/oauth/introspect` (buckets `introspect_ip` and `introspect_client`) and `MeApiTokens_create` (bucket `api_token_create`). A request over a limit gets status 429 with `Retry-After`. The introspection endpoint gives the OAuth JSON error `temporarily_unavailable`, and `MeApiTokens_create` gives the Problem `rate_limited`. If the counters are not available, the answer is 503 with `Retry-After: 5`. The token endpoint gives the same 429 and 503 answers. The token source of [`constellation-platform-go`](https://github.com/techorionai/constellation-platform-go/tree/v0.18.0) waits for the `Retry-After` time, up to 60 seconds. See [security.md](security.md) for the buckets.
 
 ### Telemetry
 

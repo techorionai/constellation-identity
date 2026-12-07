@@ -9,7 +9,7 @@
 | Integration tests | `go test -race -tags=integration ./...` |
 | Generate | `go generate ./...` |
 
-The integration tests need Docker. They start PostgreSQL and Valkey with testcontainers and use the same images as `constellation-deploy`. The image test (`resources/test/image`) builds the `Dockerfile` with the `docker` CLI. The `-race` flag needs a C compiler. Without one, run the tests without `-race`. If containers time out, add `-p 1`.
+The integration tests need Docker. They start PostgreSQL and Valkey with testcontainers and use the same images as [`constellation-deploy`](https://github.com/techorionai/constellation-deploy/tree/v0.21.2). The image test (`resources/test/image`) builds the `Dockerfile` with the `docker` CLI. The `-race` flag needs a C compiler. Without one, run the tests without `-race`. If containers time out, add `-p 1`.
 
 `resources/test/testserver` starts the service in the test process. Its options set short key periods and short loop intervals with `services.WithKeyPolicy` and `services.WithKeyIntervals`. These options do not go through the config checks. Production code does not use them.
 
@@ -23,7 +23,7 @@ By default, the test server registers its event types with a test events service
 
 ## Update the contract copy
 
-1. Get the file from a release tag of `constellation-contracts`:
+1. Get the file from a release tag of the [`constellation-contracts` releases](https://github.com/techorionai/constellation-contracts/releases). The file `api/openapi/CONTRACTS_VERSION` gives the tag that the service uses now. Use a newer tag to update:
 
    ```sh
    git -C ../constellation-contracts show vX.Y.Z:generated/openapi/Constellation.Identity.openapi.yaml > api/openapi/Constellation.Identity.openapi.yaml
