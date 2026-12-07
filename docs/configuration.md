@@ -46,7 +46,7 @@ The binary reads only the names of this page. The Compose install of [`constella
 | `IDENTITY_LOGIN__MAX_FAILURES_PER_EMAIL` | `5` | 1 to 100 | Login attempts for one email in the window. The attempt after the limit gets status 429. |
 | `IDENTITY_LOGIN__MAX_FAILURES_PER_IP` | `50` | 1 to 10000 | Failed login attempts from one client IP in the window. A good login takes back its attempt. The attempt after the limit gets status 429. |
 | `IDENTITY_LOGIN__FAILURE_WINDOW` | `15m` | 1 minute to 24 hours | Life of the failure counters. |
-| `IDENTITY_MFA__REQUIRE_FOR_ADMINS` | `true` | `true` or `false` | The rule "MFA for admins". A user with the permission `identity:admin` must set up TOTP. Without TOTP, the user gets no authorization code and no refresh. |
+| `IDENTITY_MFA__REQUIRE_FOR_ADMINS` | `true` | `true` or `false` | The rule "MFA for admins". A user with the permission `identity:admin` must set up TOTP or a passkey. Without TOTP or a passkey, the user gets no authorization code and no refresh. |
 | `IDENTITY_MFA__TOTP_ISSUER` | `Constellation` | 1 to 64 characters | The issuer name in the authenticator app. |
 | `IDENTITY_MFA__MAX_FAILURES_PER_USER` | `10` | 1 to 100 | Failed second factor tries of one user in the window. The next try gets status 429. |
 | `IDENTITY_MFA__FAILURE_WINDOW` | `15m` | 1 minute to 24 hours | Life of the MFA failure counter. |

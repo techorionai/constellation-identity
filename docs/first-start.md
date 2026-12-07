@@ -36,7 +36,7 @@ Each run of `setup-link` deletes the unused setup tokens and makes a new one. Th
 2. Enter the email, the name, and the password two times. The password has 12 to 128 characters.
 3. Submit the form. The service makes the account with the role `identity:admin` and logs you in.
 
-The service sends the first admin to the TOTP setup page (`/account/totp?required=1`), because the rule "MFA for admins" is on by default (`IDENTITY_MFA__REQUIRE_FOR_ADMINS`). Scan the QR code with an authenticator app, enter the first code, and save the 10 recovery codes. An admin with no TOTP gets no authorization code and no refresh token. If you lose the device and the recovery codes, run `identity reset-mfa <email>`. See [Run a command](configuration.md#run-a-command) for how to run it.
+The service sends the first admin to the TOTP setup page (`/account/totp?required=1`), because the rule "MFA for admins" is on by default (`IDENTITY_MFA__REQUIRE_FOR_ADMINS`). An admin must set up TOTP or a passkey. Scan the QR code with an authenticator app, enter the first code, and save the 10 recovery codes. To use a passkey in place of TOTP, use the link "Use a passkey" on the TOTP page (when passkeys are on). A user with passkeys only gets no recovery codes, so register two passkeys. An admin with no TOTP and no passkey gets no authorization code and no refresh token. Each later login asks for the second factor. If you lose the device and the recovery codes, run `identity reset-mfa <email>`. See [Run a command](configuration.md#run-a-command) for how to run it.
 
 Do this at once. The link ends after `IDENTITY_SETUP__TTL` (24 hours by default). The link works one time. A link that was used or that has ended gives an error page.
 
@@ -81,6 +81,11 @@ The service can log users in with a Google account or a Microsoft work account. 
 If a provider has a client ID and no stored secret, the service does not start and logs `identity.idp.secret_missing`. To recover, delete the client ID and recreate the service with `docker compose up -d identity`. Then store the secret and set the client ID again. See [Run a command](configuration.md#run-a-command) for the `docker compose run` form, which works when the service does not run.
 
 ## Next step
+
+After the setup, the "Continue" link of the recovery codes page or of the passkeys page opens the "what next" page at `/login/done`. Each login with no `return_to` and no authorization request ends on this page. The page has these parts:
+
+- "Open an app" has one link for each enabled public client. The link goes to the home page of the app. See [Security](security.md#what-next-page) for how the service selects the URL. An app can tell a user that the user has no role in it.
+- "Account security" shows the state of the second factor. An admin with no second factor sees the notice "Your account must have TOTP or a passkey." and the links to set one up. The section also has the link "Account security".
 
 Log in at `<IDENTITY_ISSUER>/login`. The first admin has only the role `identity:admin`. To give a role of another app, publish its manifest first. An app publishes it when the app starts. Then run this command:
 
