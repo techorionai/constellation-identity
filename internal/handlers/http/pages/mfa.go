@@ -84,6 +84,9 @@ func mfaCookieValue(r *http.Request) string {
 	return c.Value
 }
 
+// doneTarget is the "what next" page that a login with no other target shows.
+const doneTarget = "/login/done"
+
 // afterLogin returns the place to go after a good login.
 func afterLogin(authRequest, returnTo string) string {
 	switch {
@@ -92,7 +95,7 @@ func afterLogin(authRequest, returnTo string) string {
 	case returnTo != "":
 		return returnTo
 	}
-	return "/login/done"
+	return doneTarget
 }
 
 // --- second factor of the login ---
@@ -329,10 +332,7 @@ func (h *Handler) totpSetup(w http.ResponseWriter, r *http.Request) {
 	v := view{Title: "Set up TOTP", AuthRequest: ar, ReturnTo: rt}
 	switch {
 	case err == nil:
-		next := ""
-		if ar != "" || rt != "" {
-			next = afterLogin(ar, rt)
-		}
+		next := afterLogin(ar, rt)
 		h.render(w, r, http.StatusOK, "account_codes", view{Title: "Recovery codes", Codes: out.RecoveryCodes, Done: true, Next: next})
 	case errors.Is(err, commands.ErrMFABadCode):
 		v.Error = "The code is not correct."

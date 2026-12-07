@@ -65,7 +65,26 @@
 {{end}}{{end}}
 {{template "footer" .}}{{end}}
 {{define "done"}}{{template "header" .}}
-<p>You are logged in as {{.UserName}}</p>
+<p>You are logged in as {{.UserName}}.</p>
+<h2>Open an app</h2>
+{{if .AppsError}}<p>{{.AppsError}}</p>
+{{else if .Apps}}<ul class="links">
+{{range .Apps}}<li><a href="{{.URL}}">{{.Name}}</a></li>
+{{end}}</ul>
+{{else}}<p>No app is registered. Ask your admin to add an app client.</p>
+{{end}}
+<h2>Account security</h2>
+{{if .FactorError}}<p>{{.FactorError}}</p>
+{{else if .ShowFactor}}{{if .HasFactor}}{{if .TOTPOn}}<p>TOTP is on.</p>
+{{end}}{{if .PasskeyCount}}<p>Passkeys: {{.PasskeyCount}}.</p>
+{{end}}{{else if .MFARequired}}<p class="notice">Your account must have TOTP or a passkey.</p>
+<ul class="links">
+<li><a href="/account/totp?required=1">Set up TOTP</a></li>
+{{if .PasskeyOn}}<li><a href="/account/passkeys">Add a passkey</a></li>
+{{end}}</ul>
+{{else}}<p>Add TOTP or a passkey to protect your account.</p>
+{{end}}{{end}}
+<p><a href="/account/security">Account security</a></p>
 <form method="post" action="/logout">
 <button type="submit">Log out</button>
 </form>
@@ -219,5 +238,6 @@
 <button type="button" class="passkey-button" hidden>Add a passkey</button>
 <p class="error passkey-error" role="alert" hidden></p>
 </div>
+{{if .Next}}<p><a href="{{.Next}}">Continue</a></p>{{end}}
 <p><a href="/account/security">Account security</a></p>
 {{template "footer" .}}{{end}}

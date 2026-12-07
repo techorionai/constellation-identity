@@ -47,11 +47,13 @@ var Paths = []string{"/login", "/login/done", "/login/mfa", "/logout", "/setup",
 
 // Deps are the use cases and the settings of the pages.
 type Deps struct {
-	Setup      executor.ExecutorWithReturn[commands.CompleteSetup, commands.IssuedSession]
-	Invite     executor.ExecutorWithReturn[commands.AcceptInvite, commands.IssuedSession]
-	Login      executor.ExecutorWithReturn[commands.Login, commands.IssuedSession]
-	Logout     executor.Executor[commands.Logout]
-	Session    executor.ExecutorWithReturn[queries.SessionFromCookie, queries.SessionResult]
+	Setup   executor.ExecutorWithReturn[commands.CompleteSetup, commands.IssuedSession]
+	Invite  executor.ExecutorWithReturn[commands.AcceptInvite, commands.IssuedSession]
+	Login   executor.ExecutorWithReturn[commands.Login, commands.IssuedSession]
+	Logout  executor.Executor[commands.Logout]
+	Session executor.ExecutorWithReturn[queries.SessionFromCookie, queries.SessionResult]
+	// AppLinks lists the links to the apps of the enabled public clients. It can be nil.
+	AppLinks   executor.ExecutorWithReturn[queries.AppLinks, []queries.AppLink]
 	Touch      executor.Executor[commands.TouchSession]
 	CheckToken executor.ExecutorWithReturn[queries.CheckOneTimeToken, bool]
 	// The use cases of the authorization code flow and of the end session.
@@ -208,6 +210,14 @@ type view struct {
 	HasTOTP     bool
 	// Notice is an information text.
 	Notice string
+	// The fields of the "what next" page.
+	Apps        []queries.AppLink
+	AppsError   string
+	FactorError string
+	// ShowFactor is true when the page shows the state of the second factor.
+	ShowFactor bool
+	// HasFactor is true when the user has a second factor.
+	HasFactor bool
 	// Providers are the links of the upstream logins. Federated is true when the
 	// first factor of the pending login was an upstream login.
 	Providers []providerLink
@@ -539,7 +549,43 @@ func (h *Handler) loginDone(w http.ResponseWriter, r *http.Request) {
 	if err := h.d.Touch.Execute(r.Context(), commands.TouchSession{Session: res.Session}); err != nil {
 		h.log.WarnContext(r.Context(), "touch the session", "error", err)
 	}
-	h.render(w, r, http.StatusOK, "done", view{Title: "Logged in", UserName: res.User.Name})
+	v := view{Title: "You are logged in", UserName: res.User.Name}
+	v.Apps, v.AppsError = h.appLinks(r)
+	h.doneFactor(r, res.User.ID, &v)
+	h.render(w, r, http.StatusOK, "done", v)
+}
+
+// appLinks reads the app links. A failure gives the text of the error, because
+// the login is complete and an error page gives the user no next step.
+func (h *Handler) appLinks(r *http.Request) ([]queries.AppLink, string) {
+	if h.d.AppLinks == nil {
+		return nil, ""
+	}
+	apps, err := h.d.AppLinks.Execute(r.Context(), queries.AppLinks{})
+	if err != nil {
+		h.log.WarnContext(r.Context(), "read the app links", "error", err)
+		return nil, "The app list is not available."
+	}
+	return apps, ""
+}
+
+// doneFactor sets the fields of the second factor of the "what next" page.
+func (h *Handler) doneFactor(r *http.Request, userID string, v *view) {
+	if h.d.MFA == nil {
+		return
+	}
+	st, err := h.d.MFA.Status(r.Context(), userID)
+	if err != nil {
+		h.log.WarnContext(r.Context(), "read the MFA status", "error", err)
+		v.FactorError = "The state of your second factor is not available."
+		return
+	}
+	v.ShowFactor = true
+	v.HasFactor = st.State.Enabled()
+	v.TOTPOn = st.State.HasTOTP
+	v.MFARequired = st.Required
+	v.PasskeyOn = h.passkeysOn()
+	v.PasskeyCount = st.State.AcceptedPasskeys()
 }
 
 func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
